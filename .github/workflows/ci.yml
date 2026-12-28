@@ -42,3 +42,17 @@ jobs:
         with:
           name: smooth-x64
           path: target/release/smooth.exe
+      # Pictures of the My TPT views, to look at without installing anything.
+      - shell: pwsh
+        run: |
+          New-Item -ItemType Directory previews | Out-Null
+          foreach ($v in 'tpt','tpt-bar','tpt-off','tpt-leave','tpt-car','tpt-wait','tpt-reason','tpt-sign','tpt-done','settings-tpt') {
+            foreach ($t in 'light','dark') {
+              Start-Process -Wait -NoNewWindow target\release\smooth.exe -ArgumentList '--render',$v,"previews\$v-$t.png",$t,'vi','merged','scale=1.5'
+            }
+          }
+          Get-ChildItem previews | Format-Table Name,Length
+      - uses: actions/upload-artifact@v4
+        with:
+          name: previews
+          path: previews
