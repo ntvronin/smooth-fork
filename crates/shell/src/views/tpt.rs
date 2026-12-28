@@ -51,7 +51,7 @@ impl<'a, 'p> Pen<'_, 'a, 'p> {
         self.y += h;
     }
     /// Text in as many lines as it needs, but not more than fit in `max`.
-    fn words(&mut self, sh: &Shared, x: f32, w: f32, s: &str, (size, weight): (f32, u16), max: f32, color: impl Fn(&Ui) -> Color) {
+    fn words(&mut self, sh: &Shared, (x, w): (f32, f32), s: &str, (size, weight): (f32, u16), max: f32, color: impl Fn(&Ui) -> Color) {
         let h = sh.measure(s, size, weight, Some(w)).1.ceil().min(max);
         self.row(h, |ui, r| {
             let color = color(ui);
@@ -118,10 +118,10 @@ fn lay_card(ui: Option<&mut Ui>, st: &State, sh: &Shared, a: Rect) -> f32 {
         }
     });
     let side = if t.queue.is_empty() { 34.0 } else { 76.0 };
-    p.words(sh, 46.0, w - 46.0 - side, title, (14.0, 600), 58.0, |ui| ui.c.text);
+    p.words(sh, (46.0, w - 46.0 - side), title, (14.0, 600), 58.0, |ui| ui.c.text);
     if !sub.is_empty() {
         p.gap(2.0);
-        p.words(sh, 46.0, w - 46.0, &sub, (12.5, 400), 86.0, |ui| ui.c.dim);
+        p.words(sh, (46.0, w - 46.0), &sub, (12.5, 400), 86.0, |ui| ui.c.dim);
     }
     p.y = p.y.max(top + 36.0);
     let decides = matches!(card, Card::Pending(x) if x.can_decide);
@@ -130,7 +130,7 @@ fn lay_card(ui: Option<&mut Ui>, st: &State, sh: &Shared, a: Rect) -> f32 {
     }
     if let Some(e) = &t.error {
         p.gap(8.0);
-        p.words(sh, 0.0, w, e, (12.5, 400), 54.0, |ui| ui.c.bad);
+        p.words(sh, (0.0, w), e, (12.5, 400), 54.0, |ui| ui.c.bad);
     }
     p.gap(12.0);
     p.row(36.0, |ui, r| {
@@ -250,7 +250,7 @@ fn lay_day(ui: Option<&mut Ui>, st: &State, sh: &Shared, a: Rect) -> f32 {
     let t = &st.tpt;
     let mut p = Pen { ui, a, y: a.y };
     if let Some(e) = &t.trouble {
-        p.words(sh, 0.0, a.w, e, (12.5, 400), 54.0, |ui| ui.c.bad);
+        p.words(sh, (0.0, a.w), e, (12.5, 400), 54.0, |ui| ui.c.bad);
         p.gap(8.0);
     }
     let Some(day) = &t.today else {
