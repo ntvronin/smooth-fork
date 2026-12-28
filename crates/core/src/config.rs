@@ -17,6 +17,18 @@ macro_rules! choice {
 
 choice!(Edge { Bottom, Top });
 choice!(
+    /// Which part of the edge the bar takes.
+    Along { Middle, Left, Right }
+);
+
+/// Where the bar is on one screen.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Spot {
+    pub edge: Edge,
+    pub along: Along,
+}
+choice!(
     /// Which open apps the bar of a screen shows, when there is one on every screen. `MainAndOwn`: all of them on the
     /// main one, elsewhere those with a window there. `Own`: on each those with a window there; pins stay on the main one.
     AppsOn { Everywhere, MainAndOwn, Own }
@@ -184,6 +196,13 @@ pub struct Look {
 #[serde(default)]
 pub struct Bar {
     pub edge: Edge,
+    pub along: Along,
+    /// Screens that differ from the two above, by the name Windows gives them.
+    pub spots: BTreeMap<String, Spot>,
+    /// One piece of glass for the whole bar instead of one for each island.
+    pub merged: bool,
+    /// How round the outer corners are, in device-independent pixels.
+    pub corner: f32,
     pub order: Vec<Island>,
     pub all_screens: bool,
     /// Only with a bar on every screen.
@@ -223,6 +242,17 @@ impl Bar {
 }
 
 impl Bar {
+    pub fn spot(&self, screen: &str) -> Spot {
+        self.spots.get(screen).copied().unwrap_or(Spot { edge: self.edge, along: self.along })
+    }
+    /// Panels leave the bar alone. A bar in one piece would break apart if one grew out of it.
+    pub fn floats(&self) -> bool {
+        self.floating_panels || self.merged
+    }
+}
+
+impl Bar {
+    pub const CORNER_MAX: f32 = 24.0;
     pub const ICON_SIZE_MIN: f32 = 16.0;
     pub const ICON_SIZE_MAX: f32 = 32.0;
 }
@@ -340,6 +370,10 @@ impl Default for Bar {
         use Island::*;
         Self {
             edge: Edge::Bottom,
+            along: Along::Middle,
+            spots: BTreeMap::new(),
+            merged: true,
+            corner: 10.0,
             order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai],
             all_screens: true,
             apps_on: AppsOn::Everywhere,
@@ -456,6 +490,7 @@ impl Config {
             }
         }
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
+        self.bar.corner = if self.bar.corner.is_finite() { self.bar.corner.clamp(0.0, Bar::CORNER_MAX).round() } else { 10.0 };
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
             self.look.accent.clear();
@@ -488,6 +523,17 @@ mod tests {
         let saved = Config::parse(&toml::to_string_pretty(&c).unwrap());
         assert!(saved.bar.middle_click_closes);
         assert!(!saved.bar.magnify);
+    }
+
+    #[test]
+    fn each_screen_may_have_its_own_place() {
+        let mut c = Config::parse("[bar]\nedge = \"top\"\nalong = \"left\"\nmerged = false\ncorner = 90.0");
+        let all = Spot { edge: Edge::Top, along: Along::Left };
+        assert_eq!((c.bar.spot("a"), c.bar.merged, c.bar.corner), (all, false, Bar::CORNER_MAX));
+        let own = Spot { edge: Edge::Bottom, along: Along::Right };
+        c.bar.spots.insert(r"\\.\DISPLAY2".into(), own);
+        let c = Config::parse(&toml::to_string_pretty(&c).unwrap());
+        assert_eq!((c.bar.spot(r"\\.\DISPLAY2"), c.bar.spot(r"\\.\DISPLAY1")), (own, all));
     }
 
     #[test]

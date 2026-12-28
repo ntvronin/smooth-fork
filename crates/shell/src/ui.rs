@@ -188,6 +188,8 @@ pub struct Ctx {
     pub monitor: isize,
     pub w: f32,
     pub h: f32,
+    /// Where the bar is on it.
+    pub place: smooth_core::config::Spot,
 }
 
 #[derive(Clone, Copy, PartialEq)]

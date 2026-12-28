@@ -126,6 +126,7 @@ pub enum Slide {
     Seek,
     Tint,
     IconSize,
+    Corner,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -347,6 +348,8 @@ pub enum Pill {
 
 pub struct State {
     pub cfg: Config,
+    /// Those with a bar, the main one first.
+    pub bars_on: Vec<os::util::Monitor>,
     pub look: os::util::SystemLook,
     pub pal: Palette,
     /// Taken from the wallpaper.
@@ -468,7 +471,7 @@ impl State {
             mixer: false,
             net: Default::default(),
             battery: None,
-            screens: vec![],
+            bars_on: vec![],
             mode: None,
             plans: vec![],
             in_use: Default::default(),
@@ -492,6 +495,7 @@ impl State {
             screen: Default::default(),
             accounts: vec![],
             found: Default::default(),
+            screens: vec![],
             github: vec![],
             update: Update::default(),
             wallpaper: None,

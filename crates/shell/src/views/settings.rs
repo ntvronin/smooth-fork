@@ -3,7 +3,7 @@ use super::bar::{limit, utc};
 use super::welcome::mark;
 use crate::state::*;
 use crate::ui::*;
-use smooth_core::config::*;
+use smooth_core::config::{Spot as Where, *};
 use smooth_core::date::minutes;
 use smooth_core::i18n::{plural, tr};
 use smooth_core::release::Version;
@@ -239,7 +239,27 @@ fn rows(l: &mut List, p: Page) {
         }
         Page::Bar => {
             l.section(tr("Position"));
-            l.pick(tr("Place on the screen"), "", picks!(cfg.bar.edge, bar.edge; tr("Bottom") => Edge::Bottom, tr("Top") => Edge::Top));
+            if st.bars_on.len() < 2 {
+                l.pick(tr("Place on the screen"), "", picks!(cfg.bar.edge, bar.edge; tr("Bottom") => Edge::Bottom, tr("Top") => Edge::Top));
+                l.pick(tr("Along the edge"), "", picks!(cfg.bar.along, bar.along; tr("Left") => Along::Left, tr("Middle") => Along::Middle, tr("Right") => Along::Right));
+            }
+            for (n, m) in st.bars_on.iter().enumerate().filter(|_| st.bars_on.len() > 1) {
+                let at = cfg.bar.spot(&m.name);
+                let to = |s: Where| -> Change {
+                    let id = m.name.clone();
+                    Rc::new(move |c: &mut Config| {
+                        c.bar.spots.insert(id.clone(), s);
+                    })
+                };
+                let name = tr("Screen {}").replace("{}", &(n + 1).to_string());
+                let sub = format!("{} × {}", m.w, m.h);
+                l.pick(&name, &sub, &[(tr("Bottom"), Edge::Bottom), (tr("Top"), Edge::Top)].map(|(t, edge)| (t, at.edge == edge, to(Where { edge, ..at }))));
+                l.pick(
+                    &name,
+                    tr("Along the edge"),
+                    &[(tr("Left"), Along::Left), (tr("Middle"), Along::Middle), (tr("Right"), Along::Right)].map(|(t, along)| (t, at.along == along, to(Where { along, ..at }))),
+                );
+            }
             l.toggle(tr("On every screen"), "", cfg.bar.all_screens, |c| c.bar.all_screens ^= true);
             if cfg.bar.all_screens {
                 l.pick(
@@ -248,7 +268,9 @@ fn rows(l: &mut List, p: Page) {
                     picks!(cfg.bar.apps_on, bar.apps_on; tr("All") => AppsOn::Everywhere, tr("All on main") => AppsOn::MainAndOwn, tr("Only its own") => AppsOn::Own),
                 );
             }
-            l.toggle(tr("Floating panels"), tr("Open panels without moving the icons on the bar"), cfg.bar.floating_panels, |c| c.bar.floating_panels ^= true);
+            if !cfg.bar.merged {
+                l.toggle(tr("Floating panels"), tr("Open panels without moving the icons on the bar"), cfg.bar.floating_panels, |c| c.bar.floating_panels ^= true);
+            }
             l.pick(
                 tr("Hide by itself"),
                 tr("Touch the screen edge to bring it back"),
@@ -258,6 +280,14 @@ fn rows(l: &mut List, p: Page) {
                 Hide::Never => l.toggle(tr("Keep space for the bar"), tr("Maximised windows end above it"), cfg.bar.reserve_space, |c| c.bar.reserve_space ^= true),
                 Hide::Covered => l.note(tr("The bar leaves while a window reaches it. The pill still comes out for notifications, codes and the volume.")),
                 Hide::Always => l.note(tr("The pill still comes out for notifications, codes and the volume.")),
+            }
+            l.section(tr("Shape"));
+            l.toggle(tr("One solid bar"), tr("Everything on a single piece of glass, without gaps"), cfg.bar.merged, |c| c.bar.merged ^= true);
+            if let Some(q) = l.row(tr("Outer corners"), "", 250.0) {
+                let slider = rect(q.right() - 198.0, q.cy() - 14.0, 132.0, 28.0);
+                l.ui.slider(slider, cfg.bar.corner / Bar::CORNER_MAX, None, tr("Outer corners"), Slide::Corner);
+                let color = l.ui.c.text;
+                l.ui.right(&format!("{} px", cfg.bar.corner as u32), rect(q.right() - 58.0, q.y, 58.0, q.h), 12.5, 400, color);
             }
             l.section(tr("Islands"));
             l.note(tr("Drag islands along the bar to arrange them."));

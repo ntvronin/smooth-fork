@@ -184,15 +184,25 @@ fn swatch(t: &str) -> Option<smooth_core::color::Color> {
     t.starts_with('#').then(|| smooth_core::color::Color::parse(t)).flatten()
 }
 
-/// Corner radius of the glass.
-pub fn radius(w: &What, h: f32) -> f32 {
-    match w {
-        What::Island(_) => (h / 2.0).min(24.0),
+/// Corner radius of the glass. The panels follow the bar, but never all the way.
+pub fn radius(st: &State, w: &What, h: f32) -> f32 {
+    let corner = st.cfg.bar.corner;
+    let round = match w {
+        What::Island(_) => return (h / 2.0).min(corner),
         What::Menu(_) => 18.0,
         What::Carried(_) => 15.0,
         What::Tip(_) => 11.0,
         What::Widget(_) | What::Weather | What::Windows(_) => 24.0,
         _ => 28.0,
+    };
+    round * (0.4 + 0.6 * corner / smooth_core::config::Bar::CORNER_MAX)
+}
+/// The same for what lights up under the pointer on the bar. In a bar of one piece only the outside is round.
+pub fn curve(st: &State, round: f32) -> f32 {
+    if st.cfg.bar.merged {
+        0.0
+    } else {
+        round.min(st.cfg.bar.corner)
     }
 }
 
