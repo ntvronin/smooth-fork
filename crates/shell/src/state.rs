@@ -340,6 +340,11 @@ pub enum Pill {
     Shot,
     Code,
     Timer,
+    /// A file that has arrived.
+    Arrived,
+    /// Files on their way.
+    Fetching,
+    Headphones,
     Media,
     /// When it starts, and its title.
     Next(i64, String),
@@ -399,6 +404,12 @@ pub struct State {
     pub code: Option<Code>,
     pub shot: Option<Shot>,
     pub volume_until: Option<Instant>,
+    pub fetching: Vec<os::downloads::Fetching>,
+    /// Until then they come before the music.
+    pub fetching_first: Option<Instant>,
+    /// Name, path, and until when it is shown.
+    pub arrived: Option<(String, String, Instant)>,
+    pub headphones: Option<(os::net::Bluetooth, Instant)>,
     pub tray: Vec<os::tray::Icon>,
 
     pub weather: Option<Weather>,
@@ -485,6 +496,10 @@ impl State {
             code: None,
             shot: None,
             volume_until: None,
+            fetching: vec![],
+            fetching_first: None,
+            arrived: None,
+            headphones: None,
             tray: vec![],
             weather: None,
             towns: vec![],
@@ -599,6 +614,7 @@ impl State {
         let now = Instant::now();
         let toast = self.toast.as_ref().map(|t| t.until).filter(|t| *t > now);
         let shot = self.shot.map(|s| s.until).filter(|t| *t > now);
+        let fetching = !self.fetching.is_empty();
         if self.volume_until.is_some_and(|t| t > now) {
             Pill::Volume
         } else if shot.is_some() && shot > toast {
@@ -608,19 +624,39 @@ impl State {
             Pill::Toast
         } else if self.code.as_ref().is_some_and(|c| c.until > now) {
             Pill::Code
+        } else if self.arrived.as_ref().is_some_and(|a| a.2 > now) {
+            Pill::Arrived
+        } else if self.headphones.as_ref().is_some_and(|h| h.1 > now) {
+            Pill::Headphones
         } else if self.timer.is_some() {
             Pill::Timer
+        } else if fetching && self.fetching_first.is_some_and(|t| t > now) {
+            Pill::Fetching
         } else if self.track.as_ref().is_some_and(|t| t.playing) {
             Pill::Media
         } else if let Some((start, title)) = self.next_event() {
             Pill::Next(start, title.into())
         } else if !self.busy_agents().is_empty() {
             Pill::Agents
+        } else if fetching {
+            Pill::Fetching
         } else if self.track.is_some() {
             Pill::Media
         } else {
             Pill::Idle
         }
+    }
+    /// Everything else that could play, next to what the pill and the home panel show.
+    pub fn other_players(&self) -> Vec<&os::media::Player> {
+        let mut v: Vec<_> = self.players.iter().filter(|p| p.can_play_pause && !p.title.is_empty()).collect();
+        if let Some(t) = &self.track {
+            let same = |p: &&os::media::Player| p.app == t.app;
+            if let Some(i) = v.iter().position(|p| same(p) && p.title == t.title).or_else(|| v.iter().position(|p| same(p))) {
+                v.remove(i);
+            }
+        }
+        v.sort_by_key(|p| !p.playing);
+        v
     }
     /// T3 Code, if it is installed.
     pub fn t3(&self) -> Option<&os::apps::App> {
@@ -716,5 +752,41 @@ mod tests {
         st.now = d.at(23 * 60 + 30);
         st.own = vec![own("Birthday", d.add(1).at(0))];
         assert_eq!(st.next_event(), None);
+    }
+
+    #[test]
+    fn the_older_player_can_still_be_stopped() {
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        let player = |key, app: &str, title: &str, playing| os::media::Player { key, app: app.into(), title: title.into(), playing, can_play_pause: true, can_prev: false, can_next: false };
+        st.track = Some(os::media::Track {
+            app: "Chrome".into(),
+            title: "New".into(),
+            artist: String::new(),
+            cover: None,
+            playing: true,
+            position: 0.0,
+            duration: 0.0,
+            at: Instant::now(),
+            can_next: false,
+            can_prev: false,
+            can_seek: false,
+            sources: 3,
+        });
+        st.players = vec![player(1, "Paused", "Quiet", false), player(2, "Chrome", "Old", true), player(3, "Chrome", "New", true), player(4, "Edge", "", true)];
+        assert_eq!(st.other_players().iter().map(|p| p.key).collect::<Vec<_>>(), [2, 1], "what plays first, never the one on show");
+    }
+
+    #[test]
+    fn a_long_download_gives_the_music_its_place_back() {
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        st.fetching = vec![os::downloads::Fetching { name: None, path: String::new(), bytes: 1, speed: 1 }];
+        st.fetching_first = Some(Instant::now() + Duration::from_secs(5));
+        assert_eq!(st.pill(), Pill::Fetching);
+        st.fetching_first = None;
+        assert_eq!(st.pill(), Pill::Fetching, "nothing else to show");
+        st.arrived = Some(("a.zip".into(), "a.zip".into(), Instant::now() + Duration::from_secs(5)));
+        assert_eq!(st.pill(), Pill::Arrived);
     }
 }

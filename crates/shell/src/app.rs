@@ -263,6 +263,8 @@ impl App {
         st.battery = power::battery();
         st.claude_ready = crate::install::claude_ready();
         st.autostart = crate::install::autostart();
+        os::downloads::start(link.post(Msg::Download));
+        net::headphones(link.post(Msg::Headphones));
         let to = Services {
             audio: audio::start(link.post(Msg::Sound)),
             media: media::start(link.post(Msg::Track), link.post(Msg::Players)),
@@ -521,7 +523,15 @@ impl App {
         }
         // When does what the pill shows run out?
         let now = Instant::now();
-        let ends = [self.st.volume_until, self.st.toast.as_ref().map(|t| t.until), self.st.code.as_ref().map(|c| c.until), self.st.shot.map(|s| s.until)];
+        let ends = [
+            self.st.volume_until,
+            self.st.toast.as_ref().map(|t| t.until),
+            self.st.code.as_ref().map(|c| c.until),
+            self.st.shot.map(|s| s.until),
+            self.st.arrived.as_ref().map(|a| a.2),
+            self.st.headphones.as_ref().map(|h| h.1),
+            self.st.fetching_first,
+        ];
         if let Some(t) = ends.into_iter().flatten().filter(|t| *t > now).min() {
             self.cancel(Tick::Pill);
             self.at(Tick::Pill, t);
@@ -935,6 +945,30 @@ impl App {
                 }
                 st.track = t;
                 self.dirty |= topic::MEDIA;
+            }
+            Msg::Download(e) => {
+                if !st.cfg.alerts.downloads {
+                    st.fetching.clear();
+                    return;
+                }
+                match e {
+                    os::downloads::Event::Now(v) => {
+                        if st.fetching.is_empty() && !v.is_empty() {
+                            st.fetching_first = Some(Instant::now() + Duration::from_secs(6));
+                        }
+                        st.fetching = v;
+                    }
+                    os::downloads::Event::Done(name, path) => {
+                        st.arrived = Some((name, path, Instant::now() + Duration::from_secs(st.cfg.alerts.seconds as u64)));
+                    }
+                }
+                self.dirty |= topic::PILL;
+            }
+            Msg::Headphones(d) => {
+                if st.cfg.alerts.headphones {
+                    st.headphones = Some((d, Instant::now() + Duration::from_secs(5)));
+                    self.dirty |= topic::PILL;
+                }
             }
             Msg::Levels(v) => {
                 let playing = st.track.as_ref().is_some_and(|t| t.playing);
@@ -1544,7 +1578,8 @@ impl App {
         // A code is offered for longer than anyone wants the pill in the way.
         let code = st.code.as_ref().is_some_and(|c| c.until > now && (c.copied || c.until - now + secs > CODE));
         let shot = st.shot.is_some_and(|s| s.until > now);
-        st.volume_until.is_some_and(|t| t > now) || !full && (shot || st.toast.as_ref().is_some_and(|t| t.until > now) || code)
+        st.volume_until.is_some_and(|t| t > now)
+            || !full && (shot || st.toast.as_ref().is_some_and(|t| t.until > now) || code || st.arrived.as_ref().is_some_and(|a| a.2 > now) || st.headphones.as_ref().is_some_and(|h| h.1 > now))
     }
     /// Where the pointer is on the desktop. Automatic checks only pretend to have one.
     pub fn pointer(&self) -> (i32, i32) {

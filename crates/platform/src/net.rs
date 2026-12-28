@@ -329,6 +329,60 @@ fn paired() -> Vec<Bluetooth> {
     out
 }
 
+/// Tells of every Bluetooth headset or speaker as it connects, and again once its battery level is known.
+pub fn headphones(post: Post<Bluetooth>) {
+    use windows::Foundation::TypedEventHandler;
+    crate::util::thread("headphones", move || {
+        let (tx, rx) = channel::<Option<HSTRING>>();
+        let connected = BluetoothDevice::GetDeviceSelectorFromConnectionStatus(BluetoothConnectionStatus::Connected);
+        let Ok(w) = connected.and_then(|s| DeviceInformation::CreateWatcherAqsFilter(&s)) else { return };
+        let (added, listed) = (tx.clone(), tx);
+        let on = w
+            .Added(&TypedEventHandler::<DeviceWatcher, DeviceInformation>::new(move |_, d| {
+                if let Some(id) = d.as_ref().and_then(|d| d.Id().ok()) {
+                    let _ = added.send(Some(id));
+                }
+                Ok(())
+            }))
+            .and_then(|_| {
+                w.EnumerationCompleted(&TypedEventHandler::new(move |_, _| {
+                    let _ = listed.send(None);
+                    Ok(())
+                }))
+            })
+            // Without this handler Windows does not tell of later ones.
+            .and_then(|_| w.Updated(&TypedEventHandler::new(|_, _| Ok(()))))
+            .and_then(|_| w.Removed(&TypedEventHandler::new(|_, _| Ok(()))))
+            .and_then(|_| w.Start());
+        if on.is_err() {
+            return;
+        }
+        // Those that were connected before are not news.
+        let mut news = false;
+        for id in rx {
+            let Some(id) = id else {
+                news = true;
+                continue;
+            };
+            if !news {
+                continue;
+            }
+            let Ok(d) = BluetoothDevice::FromIdAsync(&id).and_then(|a| a.join()) else { continue };
+            let sounds = d.ClassOfDevice().and_then(|c| c.MajorClass()).is_ok_and(|c| c == BluetoothMajorClass::AudioVideo);
+            let name = d.Name().map(|n| n.to_string()).unwrap_or_default();
+            if !sounds || name.is_empty() {
+                continue;
+            }
+            post(Bluetooth { name: name.clone(), connected: true, battery: None });
+            // Windows asks the device for it only after a while.
+            std::thread::sleep(Duration::from_millis(2500));
+            if let Some(d) = paired().into_iter().find(|d| d.name == name && d.connected && d.battery.is_some()) {
+                post(d);
+            }
+        }
+    });
+}
+
 pub fn start(post: Post<Net>) -> Sender<Cmd> {
     let (tx, rx) = channel();
     let own = tx.clone();

@@ -67,7 +67,11 @@ pub enum Cmd {
     /// Follow the next app that has something to play.
     Other,
     Players,
+    /// Another title in one of them.
+    Titles,
     Preview(u64, Button),
+    /// Follow this one from now on.
+    Pick(u64),
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -83,6 +87,7 @@ pub enum Button {
 pub struct Player {
     pub key: u64,
     pub app: String,
+    pub title: String,
     pub playing: bool,
     pub can_play_pause: bool,
     pub can_prev: bool,
@@ -92,18 +97,31 @@ pub struct Player {
 struct Transport {
     key: u64,
     app: String,
+    title: String,
     session: Session,
-    token: i64,
+    tokens: [i64; 2],
 }
 impl Transport {
     fn new(key: u64, session: Session, tx: &Sender<Cmd>) -> Result<Self> {
         let app = session.SourceAppUserModelId()?.to_string();
-        let tx = tx.clone();
-        let token = session.PlaybackInfoChanged(&TypedEventHandler::new(move |_, _| {
-            let _ = tx.send(Cmd::Players);
-            Ok(())
-        }))?;
-        Ok(Self { key, app, session, token })
+        let send = |c: Cmd| {
+            let tx = tx.clone();
+            move || {
+                let _ = tx.send(c);
+                Ok(())
+            }
+        };
+        let (a, b) = (send(Cmd::Players), send(Cmd::Titles));
+        let tokens = [session.PlaybackInfoChanged(&TypedEventHandler::new(move |_, _| a()))?, session.MediaPropertiesChanged(&TypedEventHandler::new(move |_, _| b()))?];
+        let mut t = Self { key, app, title: String::new(), session, tokens };
+        t.read_title();
+        Ok(t)
+    }
+
+    fn read_title(&mut self) {
+        if let Ok(t) = self.session.TryGetMediaPropertiesAsync().and_then(|a| a.join()).and_then(|p| p.Title()) {
+            self.title = t.to_string();
+        }
     }
 
     fn state(&self) -> Result<Player> {
@@ -113,6 +131,7 @@ impl Transport {
         Ok(Player {
             key: self.key,
             app: self.app.clone(),
+            title: self.title.clone(),
             playing,
             can_play_pause: c.IsPlayPauseToggleEnabled()? || if playing { c.IsPauseEnabled()? } else { c.IsPlayEnabled()? },
             can_prev: c.IsPreviousEnabled()?,
@@ -148,7 +167,8 @@ impl Transport {
 }
 impl Drop for Transport {
     fn drop(&mut self) {
-        let _ = self.session.RemovePlaybackInfoChanged(self.token);
+        let _ = self.session.RemovePlaybackInfoChanged(self.tokens[0]);
+        let _ = self.session.RemoveMediaPropertiesChanged(self.tokens[1]);
     }
 }
 
@@ -264,7 +284,10 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
                     let _ = p.press(button);
                 }
             }
-            if matches!(cmd, Cmd::Sessions | Cmd::Players) {
+            if cmd == Cmd::Titles {
+                transports.iter_mut().for_each(|p| p.read_title());
+            }
+            if matches!(cmd, Cmd::Sessions | Cmd::Players | Cmd::Titles) {
                 let next: Vec<_> = transports.iter().filter_map(|p| p.state().ok()).collect();
                 if players != next {
                     players = next;
@@ -276,8 +299,15 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
                 let at = watch.as_ref().and_then(|w| all.iter().position(|s| name(s) == name(&w.session))).unwrap_or(0);
                 picked = Some(name(&all[(at + 1) % all.len()]));
             }
-            if matches!(cmd, Cmd::Sessions | Cmd::Other) || watch.is_none() {
-                let chosen = picked.as_ref().and_then(|p| all.iter().find(|s| name(s) == *p).cloned()).or_else(|| m.GetCurrentSession().ok());
+            let direct = match cmd {
+                Cmd::Pick(key) => transports.iter().find(|p| p.key == key).map(|p| p.session.clone()),
+                _ => None,
+            };
+            if let Some(s) = &direct {
+                picked = Some(name(s));
+            }
+            if direct.is_some() || matches!(cmd, Cmd::Sessions | Cmd::Other) || watch.is_none() {
+                let chosen = direct.or_else(|| picked.as_ref().and_then(|p| all.iter().find(|s| name(s) == *p).cloned())).or_else(|| m.GetCurrentSession().ok());
                 let same = matches!((&watch, &chosen), (Some(w), Some(c)) if w.session == *c);
                 if !same {
                     watch = chosen.and_then(|c| Watch::new(c, &own).ok());

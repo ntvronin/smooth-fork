@@ -38,11 +38,17 @@ fn agenda_height(st: &State) -> f32 {
     }
 }
 
+/// Other players get a line each.
+const OTHER: f32 = 48.0;
+fn others(st: &State) -> usize {
+    st.other_players().len().min(3)
+}
+
 pub fn size(st: &State, ctx: Ctx) -> (f32, f32) {
     let h = &st.cfg.home;
     let mut y = PAD + 50.0 + 12.0;
     if h.media && st.track.is_some() {
-        y += 116.0 + 10.0;
+        y += 116.0 + 10.0 + others(st) as f32 * OTHER;
     }
     if h.timer {
         y += 52.0 + 10.0;
@@ -81,6 +87,10 @@ pub fn draw(ui: &mut Ui) {
     if h.media && st.track.is_some() {
         media(ui, a.cut_top(116.0));
         a.cut_top(10.0);
+        for p in st.other_players().into_iter().take(others(st)) {
+            other(ui, a.cut_top(OTHER - 6.0), p);
+            a.cut_top(6.0);
+        }
     }
     if h.timer {
         timer(ui, a.cut_top(52.0));
@@ -196,6 +206,26 @@ fn media(ui: &mut Ui, r: Rect) {
     }
     use smooth_platform::media::Cmd;
     transport_keys(ui, keys, t.playing, t.can_prev.then_some(Cmd::Prev), Some(Cmd::Toggle), t.can_next.then_some(Cmd::Next));
+}
+
+/// One of the other players: what it plays, and a button to stop that without leaving the first.
+fn other(ui: &mut Ui, r: Rect, p: &smooth_platform::media::Player) {
+    use smooth_platform::media::{Button, Cmd};
+    let c = ui.c;
+    ui.card(r);
+    let s = ui.spot(r, tr("Another player"), 14.0, Act::Media(Cmd::Pick(p.key)));
+    s.detail = p.title.clone();
+    let mut a = r.inset(8.0, 5.0);
+    ui.picture(&IconRef::App(p.app.clone()), a.cut_left(30.0).center(24.0, 24.0));
+    a.cut_left(8.0);
+    let k = a.cut_right(32.0).center(30.0, 30.0);
+    a.cut_right(8.0);
+    let (glyph, label, b) = if p.playing { (g::PAUSE, tr("Pause"), Button::Pause) } else { (g::PLAY, tr("Play"), Button::Play) };
+    if p.playing {
+        ui.p.circle(k.cx(), k.cy(), 15.0, c.accent.alpha(0.22));
+    }
+    ui.icon_button(k, glyph, label, Act::Media(Cmd::Preview(p.key, b))).detail = p.title.clone();
+    ui.text(&p.title, a, 13.0, if p.playing { 600 } else { 400 }, if p.playing { c.text } else { c.dim });
 }
 
 pub(super) fn transport_keys(

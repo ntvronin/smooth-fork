@@ -10,6 +10,7 @@ use smooth_core::date::{countdown, minutes, Date};
 use smooth_core::feeds::Sky;
 use smooth_core::i18n::{plural, span, tr, weekday_short};
 use smooth_core::{rect, Rect};
+use smooth_platform::media::{Button, Cmd};
 
 pub const H: f32 = 40.0;
 pub const PILL_H: f32 = 46.0;
@@ -62,7 +63,8 @@ pub fn size(st: &State, sh: &Shared, ctx: Ctx, i: Island) -> (f32, f32) {
 }
 pub fn pill_height(st: &State) -> f32 {
     match st.pill() {
-        Pill::Toast => 62.0,
+        // One piece of glass must not swell for it.
+        Pill::Toast if !st.cfg.bar.merged => 62.0,
         _ => PILL_H,
     }
 }
@@ -128,6 +130,15 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
             },
             Pill::Shot => (tr("Screenshot").into(), Act::Open(What::Shot)),
             Pill::Code => (format!("{}: {}", tr("Copy"), st.code.as_ref()?.digits), Act::CopyCode),
+            Pill::Arrived => {
+                let (name, path, _) = st.arrived.as_ref()?;
+                (format!("{}: {name}", tr("Downloaded")), Act::Reveal(path.clone()))
+            }
+            Pill::Fetching => {
+                let f = st.fetching.first()?;
+                (format!("{} {}", tr("Download"), f.name.as_deref().unwrap_or_default()), Act::Reveal(f.path.clone()))
+            }
+            Pill::Headphones => (st.headphones.as_ref()?.0.name.clone(), Act::Open(What::Quick(Quick::Bluetooth))),
             Pill::Media => (st.track.as_ref().map(|t| format!("{} – {}", t.title, t.artist))?, Act::Toggle(What::Home)),
             _ => (tr("Home").to_string(), Act::Toggle(What::Home)),
         }),
@@ -552,6 +563,18 @@ pub fn shot_place(st: &State) -> Option<Rect> {
     Some(rect(SHOT_GAP, (PILL_H - SHOT_H) / 2.0, w, SHOT_H))
 }
 
+/// Something bold and something quiet after it, on one line.
+fn words(f: &mut Flow, bold: &str, quiet: &str) {
+    let c = f.c;
+    let w = f.sh.measure(bold, 13.0, 600, None).0.min(170.0).ceil() + 1.0;
+    f.add(w, |ui, r| ui.text(bold, r, 13.0, 600, c.text));
+    if !quiet.is_empty() {
+        f.gap(8.0);
+        let w = f.sh.measure(quiet, 12.5, 400, None).0.min(250.0).ceil() + 1.0;
+        f.add(w, |ui, r| ui.text(quiet, r, 12.5, 400, c.dim));
+    }
+}
+
 fn pill(f: &mut Flow, st: &State) {
     let c = f.c;
     match st.pill() {
@@ -616,6 +639,19 @@ fn pill(f: &mut Flow, st: &State) {
             });
             f.gap(14.0);
             f.add(26.0, |ui, r| ui.out.wave = Some((r.center(26.0, 20.0), music_color(st))));
+            // Whatever else is playing can be stopped from here.
+            for p in st.other_players().into_iter().filter(|p| p.playing).take(2) {
+                f.gap(12.0);
+                f.add(54.0, |ui, r| {
+                    let r = r.center(54.0, 32.0);
+                    ui.p.fill(r, 9.0, c.track);
+                    ui.picture(&IconRef::App(p.app.clone()), rect(r.x + 5.0, r.y + 5.0, 22.0, 22.0));
+                    ui.p.icon(g::PAUSE, rect(r.x + 29.0, r.y, 22.0, r.h), 12.0, c.text);
+                    let s = ui.spot(r, tr("Pause"), 9.0, Act::Media(Cmd::Preview(p.key, Button::Pause)));
+                    s.detail = p.title.clone();
+                    s.tip = Some(format!("{}: {}", tr("Pause"), p.title));
+                });
+            }
             f.gap(16.0);
         }
         Pill::Timer => {
@@ -648,6 +684,59 @@ fn pill(f: &mut Flow, st: &State) {
                 ui.icon_button(r, gl, l, Act::TimerPause);
             });
             f.gap(8.0);
+        }
+        Pill::Toast if st.cfg.bar.merged => {
+            let Some(Toast { note: n, .. }) = &st.toast else { return };
+            f.gap(12.0);
+            f.add(26.0, |ui, r| match smooth_core::color::Color::parse(&n.body) {
+                _ if !n.aumid.is_empty() || n.face.is_some() => ui.sender(n, r.center(26.0, 26.0)),
+                Some(picked) => ui.p.fill(r.center(22.0, 22.0), 6.0, picked),
+                None if n.app == smooth_core::APP => super::welcome::mark(ui, r.center(22.0, 22.0)),
+                None => ui.p.icon(g::BELL, r, 17.0, c.dim),
+            });
+            f.gap(10.0);
+            let title = if n.title.is_empty() { &n.app } else { &n.title };
+            let body = n.body.replace('\n', " · ");
+            words(f, title, &body);
+            f.gap(6.0);
+            f.add(28.0, |ui, r| {
+                ui.icon_button(r.center(28.0, 28.0), g::CLOSE, tr("Dismiss"), Act::NoteDismiss(n.id));
+            });
+            f.gap(9.0);
+        }
+        Pill::Arrived => {
+            let Some((name, ..)) = &st.arrived else { return };
+            f.gap(14.0);
+            f.icon(g::CHECK, 15.0, c.good);
+            f.gap(10.0);
+            words(f, tr("Downloaded"), name);
+            f.gap(16.0);
+        }
+        Pill::Fetching => {
+            let Some(one) = st.fetching.first() else { return };
+            f.gap(14.0);
+            f.icon(g::DOWNLOAD, 15.0, c.accent);
+            f.gap(10.0);
+            let (bytes, rate) = st.fetching.iter().fold((0, 0), |s, x| (s.0 + x.bytes, s.1 + x.speed));
+            let name = one.name.as_deref().unwrap_or(tr("Download"));
+            let more = if st.fetching.len() > 1 { format!("{name} +{}", st.fetching.len() - 1) } else { name.to_string() };
+            let w = f.sh.measure(&more, 13.0, 600, None).0.min(200.0).ceil() + 1.0;
+            f.add(w, |ui, r| ui.text(&more, r, 13.0, 600, c.text));
+            f.gap(9.0);
+            f.sized(&format!("{} · {}", crate::ui::bytes(bytes), speed(rate as f64)), &format!("888.8 MB · {}", speed(888.8 * 1048576.0)), 12.5, 400, c.dim);
+            f.gap(14.0);
+        }
+        Pill::Headphones => {
+            let Some((d, _)) = &st.headphones else { return };
+            f.gap(14.0);
+            f.icon(g::HEADPHONES, 17.0, c.text);
+            f.gap(10.0);
+            words(f, &d.name, if d.battery.is_none() { tr("Connected") } else { "" });
+            if let Some(b) = d.battery {
+                f.gap(10.0);
+                f.text(&percent(b as f32 / 100.0), 13.0, 600, if b <= 20 { c.warn } else { c.good });
+            }
+            f.gap(16.0);
         }
         Pill::Toast => {
             let Some(Toast { note: n, .. }) = &st.toast else { return };
