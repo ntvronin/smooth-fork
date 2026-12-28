@@ -122,7 +122,7 @@ fn list(dir: &Path) -> Vec<(String, u64)> {
             let name = e.file_name().to_string_lossy().into_owned();
             // The folder itself learns the size of a file only when that is closed.
             let m = if partial(&name).is_some() { std::fs::metadata(e.path()) } else { e.metadata() }.ok()?;
-            m.is_file().then(|| (name, m.len()))
+            m.is_file().then_some((name, m.len()))
         })
         .collect()
 }
