@@ -603,7 +603,7 @@ impl App {
                 self.dirty |= topic::PILL | topic::NOTES;
             }
             Tick::Strip(left) => {
-                let missing = self.screens.iter_mut().fold(false, |any, s| s.insist() || any);
+                let missing = self.screens.iter_mut().filter_map(|s| s.insist().then_some(())).count() > 0;
                 if missing && left > 0 {
                     self.after(Tick::Strip(left - 1), 2000);
                 }
