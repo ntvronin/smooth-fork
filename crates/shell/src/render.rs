@@ -156,6 +156,7 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
             })));
             t.queue.extend((name == "tpt-car").then(|| (Card::Pending(mytpt::sample_pending(2)), Instant::now())));
             (t.vehicles, t.vehicle) = (Some(mytpt::sample_vehicles()), Some("1".into()));
+            t.sending = (name == "tpt-wait").then(crate::tpt::Decision::sample);
             t.step = match name {
                 "tpt-wait" => Step::Wait,
                 "tpt-reason" => Step::Reason,

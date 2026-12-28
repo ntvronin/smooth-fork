@@ -458,24 +458,23 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 f.text(super::tpt::NAME, 12.5, 400, c.dim);
                 return f.gap(14.0);
             };
-            if let Some(left) = t.countdown() {
-                f.sized(&format!("Gửi sau {left}s"), "Gửi sau 8s", 12.5, 600, c.warn);
-                return f.gap(14.0);
-            }
+            // While a decision can be taken back the island says so in the same space: the bar must not move.
+            let (from, countdown) = (f.x, t.countdown());
+            let mut ui = if countdown.is_some() { f.ui.take() } else { None };
             let (done, all) = d.count();
             f.text(&format!("{done}/{all}"), 13.0, 600, if d.late() { c.bad } else { c.text });
             f.gap(4.0);
             f.text("việc", 12.5, 400, c.dim);
-            if !d.pending.is_empty() {
-                let s = format!("{} chờ", d.pending.len());
-                let w = f.sh.measure(&s, 12.0, 600, None).0.ceil() + 15.0;
-                f.gap(9.0);
-                f.add(w, |ui, r| {
-                    let r = r.center(w, 22.0);
-                    ui.p.fill(r, 7.0, c.warn.alpha(0.2));
-                    ui.center(&s, r, 12.0, 600, c.warn);
-                });
-            }
+            // Always there, so that nothing moves when something comes in.
+            let n = d.pending.len();
+            let words = format!("{n} chờ");
+            let w = f.sh.measure(&words, 12.0, 600, None).0.max(f.sh.measure("8 chờ", 12.0, 600, None).0).ceil() + 15.0;
+            f.gap(9.0);
+            f.add(w, |ui, r| {
+                let r = r.center(w, 22.0);
+                ui.p.fill(r, 7.0, if n > 0 { c.warn.alpha(0.2) } else { c.track });
+                ui.center(&words, r, 12.0, 600, if n > 0 { c.warn } else { c.faint });
+            });
             if let Some((at, e)) = d.soon(st.now - t.zone, 3600).filter(|_| !st.cfg.mytpt.hide) {
                 f.gap(10.0);
                 f.text(&st.clock(minutes(at + t.zone)), 13.0, 600, c.text);
@@ -483,6 +482,10 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
                 let w = f.sh.measure(&e.title, 12.5, 400, None).0.min(130.0).ceil() + 1.0;
                 f.add(w, |ui, r| ui.text(&e.title, r, 12.5, 400, c.dim));
             }
+            if let (Some(ui), Some(left)) = (&mut ui, countdown) {
+                ui.text(&format!("Gửi sau {left} giây"), rect(from, 0.0, f.x - from, f.h), 12.5, 600, c.warn);
+            }
+            f.ui = ui.or(f.ui.take());
         }
         Island::Wallpaper => {
             f.x = 5.0;

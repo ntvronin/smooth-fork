@@ -61,6 +61,13 @@ pub struct Decision {
     gone: bool,
 }
 
+impl Decision {
+    /// For pictures and tests.
+    pub fn sample() -> Decision {
+        Decision { what: day::sample_pending(0), approve: true, note: String::new(), vehicle: None, request: String::new(), at: Instant::now() + REGRET, gone: false }
+    }
+}
+
 /// What can be done with all this.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Do {

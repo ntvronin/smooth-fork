@@ -287,6 +287,28 @@ mod tests {
         assert_eq!(v[v.len() - 2].1.right() + GAP, v[v.len() - 1].1.x);
     }
     #[test]
+    fn deciding_something_does_not_move_the_bar() {
+        use crate::tpt::Decision;
+        let sh = shared();
+        let (mut ctx, mut st) = screen(1920.0, 1080.0);
+        st.cfg.bar.order.insert(0, Island::Tpt);
+        let mut day = smooth_core::mytpt::sample(st.now);
+        st.tpt.today = Some(day.clone());
+        let rest = islands(&st, &sh, &mut ctx, None);
+        assert_eq!(rest[0].0, Island::Tpt);
+        st.tpt.sending = Some(Decision::sample());
+        assert!(st.tpt.countdown().is_some());
+        assert_eq!(islands(&st, &sh, &mut ctx, None), rest);
+        // Nor does something that comes in, or the last one leaving.
+        st.tpt.sending = None;
+        day.pending.clear();
+        st.tpt.today = Some(day);
+        assert_eq!(islands(&st, &sh, &mut ctx, None), rest);
+        // It stays when there is hardly room for anything else.
+        let mut ctx = screen(900.0, 900.0).0;
+        assert!(islands(&st, &sh, &mut ctx, None).iter().any(|i| i.0 == Island::Tpt));
+    }
+    #[test]
     fn a_full_bar_gives_up_widgets_before_apps() {
         let sh = shared();
         let mut st = screen(0.0, 0.0).1;
