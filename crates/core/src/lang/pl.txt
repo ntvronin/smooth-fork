@@ -565,3 +565,5 @@ Downloaded = Pobrano
 Headphones = Słuchawki
 Their progress in the pill; a click shows the file = Ich postęp w pigułce; kliknięcie pokazuje plik
 The pill tells when Bluetooth headphones connect = Pigułka informuje o połączeniu słuchawek Bluetooth
+Transparency = Przezroczystość
+Only of the bar; at the very end the blur goes too = Tylko paska; na samym końcu znika też rozmycie

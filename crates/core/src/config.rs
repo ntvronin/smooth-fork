@@ -203,6 +203,8 @@ pub struct Bar {
     pub merged: bool,
     /// How round the outer corners are, in device-independent pixels.
     pub corner: f32,
+    /// How much shows through the bar: 0 (solid) – 1 (no glass at all).
+    pub clear: f32,
     pub order: Vec<Island>,
     pub all_screens: bool,
     /// Only with a bar on every screen.
@@ -378,6 +380,7 @@ impl Default for Bar {
             spots: BTreeMap::new(),
             merged: true,
             corner: 10.0,
+            clear: 0.5,
             order: vec![Disk, Memory, Cpu, Status, Pill, Apps, Ai],
             all_screens: true,
             apps_on: AppsOn::Everywhere,
@@ -494,6 +497,7 @@ impl Config {
             }
         }
         self.look.tint = if self.look.tint.is_finite() { self.look.tint.clamp(0.3, 0.95) } else { 0.62 };
+        self.bar.clear = if self.bar.clear.is_finite() { self.bar.clear.clamp(0.0, 1.0) } else { 0.5 };
         self.bar.corner = if self.bar.corner.is_finite() { self.bar.corner.clamp(0.0, Bar::CORNER_MAX).round() } else { 10.0 };
         self.bar.icon_size = if self.bar.icon_size.is_finite() { self.bar.icon_size.clamp(Bar::ICON_SIZE_MIN, Bar::ICON_SIZE_MAX).round() } else { 26.0 };
         if !matches!(self.look.accent.as_str(), "" | "windows") && Color::parse(&self.look.accent).is_none() {
@@ -531,9 +535,10 @@ mod tests {
 
     #[test]
     fn each_screen_may_have_its_own_place() {
-        let mut c = Config::parse("[bar]\nedge = \"top\"\nalong = \"left\"\nmerged = false\ncorner = 90.0");
+        let mut c = Config::parse("[bar]\nedge = \"top\"\nalong = \"left\"\nmerged = false\nclear = 7.0\ncorner = 90.0");
         let all = Spot { edge: Edge::Top, along: Along::Left };
         assert_eq!((c.bar.spot("a"), c.bar.merged, c.bar.corner), (all, false, Bar::CORNER_MAX));
+        assert_eq!(c.bar.clear, 1.0);
         let own = Spot { edge: Edge::Bottom, along: Along::Right };
         c.bar.spots.insert(r"\\.\DISPLAY2".into(), own);
         let c = Config::parse(&toml::to_string_pretty(&c).unwrap());

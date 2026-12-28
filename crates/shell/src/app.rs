@@ -2219,6 +2219,14 @@ impl App {
         if (was.bar.order != now.bar.order || was.bar.disk != now.bar.disk) && now.bar.order.contains(&Island::Disk) {
             self.later(Tick::Stats, 0);
         }
+        if was.bar.clear != now.bar.clear {
+            for s in &self.screens {
+                let _ = s.tint_bar(&self.st);
+            }
+            if !now.bar.merged {
+                self.after(Tick::Restyle, 25);
+            }
+        }
         if was.bar.corner != now.bar.corner {
             self.dirty = topic::ALL;
         }

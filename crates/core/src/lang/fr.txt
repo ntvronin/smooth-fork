@@ -566,3 +566,5 @@ Downloaded = Téléchargé
 Headphones = Casque
 Their progress in the pill; a click shows the file = Leur progression dans la pilule ; un clic montre le fichier
 The pill tells when Bluetooth headphones connect = La pilule signale la connexion d’un casque Bluetooth
+Transparency = Transparence
+Only of the bar; at the very end the blur goes too = Seulement celle de la barre ; tout au bout, le flou disparaît aussi

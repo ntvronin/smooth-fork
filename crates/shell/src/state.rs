@@ -127,6 +127,7 @@ pub enum Slide {
     Tint,
     IconSize,
     Corner,
+    Clear,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -646,6 +647,14 @@ impl State {
             Pill::Idle
         }
     }
+    /// The bar's glass: its colours, and how far the blur gives way as well. The slider means the same in both themes.
+    pub fn bar_glass(&self) -> (Palette, f32) {
+        let (mut p, clear) = (self.pal, self.cfg.bar.clear);
+        let body = 1.0 - clear;
+        p.tint = (p.tint.0.alpha(body), p.tint.1.alpha((body * 1.06).min(1.0)));
+        // First the colour goes, and only at the end the blur.
+        (p, ((clear - 0.8) / 0.2).clamp(0.0, 1.0))
+    }
     /// Everything else that could play, next to what the pill and the home panel show.
     pub fn other_players(&self) -> Vec<&os::media::Player> {
         let mut v: Vec<_> = self.players.iter().filter(|p| p.can_play_pause && !p.title.is_empty()).collect();
@@ -752,6 +761,20 @@ mod tests {
         st.now = d.at(23 * 60 + 30);
         st.own = vec![own("Birthday", d.add(1).at(0))];
         assert_eq!(st.next_event(), None);
+    }
+
+    #[test]
+    fn the_bar_is_as_clear_in_light_as_in_dark() {
+        let look = smooth_platform::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None };
+        let mut st = State::new(Default::default(), look);
+        for dark in [true, false] {
+            st.pal = Palette::new(dark, st.accent, 0.95);
+            for (clear, tint, blur) in [(0.0, 1.0, 0.0), (0.5, 0.5, 0.0), (1.0, 0.0, 1.0)] {
+                st.cfg.bar.clear = clear;
+                let (p, gone) = st.bar_glass();
+                assert_eq!((p.tint.0.a, gone), (tint, blur));
+            }
+        }
     }
 
     #[test]

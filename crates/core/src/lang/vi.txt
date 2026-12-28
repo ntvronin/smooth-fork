@@ -569,3 +569,5 @@ Downloaded = Đã tải xong
 Headphones = Tai nghe
 Their progress in the pill; a click shows the file = Hiện tiến độ trên viên thuốc; bấm để mở nơi chứa tệp
 The pill tells when Bluetooth headphones connect = Viên thuốc báo khi tai nghe Bluetooth kết nối
+Transparency = Độ trong suốt
+Only of the bar; at the very end the blur goes too = Chỉ áp dụng cho thanh; kéo hết cỡ thì bỏ luôn lớp mờ

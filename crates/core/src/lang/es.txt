@@ -568,3 +568,5 @@ Downloaded = Descargado
 Headphones = Auriculares
 Their progress in the pill; a click shows the file = Su progreso en la píldora; un clic muestra el archivo
 The pill tells when Bluetooth headphones connect = La píldora avisa cuando se conectan auriculares Bluetooth
+Transparency = Transparencia
+Only of the bar; at the very end the blur goes too = Solo de la barra; al final desaparece también el desenfoque

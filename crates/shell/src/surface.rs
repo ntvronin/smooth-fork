@@ -789,6 +789,16 @@ pub struct Surface {
     pub rect: Rect,
 }
 
+/// Islands have the bar's own transparency, unless one of them turns into a panel, which has to be readable.
+fn dress(cx: &Cx, glass: &Glass, style: &GlassStyle, what: &What) -> Result<()> {
+    if matches!(what, What::Island(_)) && cx.st.cfg.bar.floats() {
+        let (pal, clear) = cx.st.bar_glass();
+        glass.style(style, &pal)?;
+        return glass.clear(clear);
+    }
+    glass.style(style, &cx.st.pal)
+}
+
 impl Surface {
     /// `anchor`: the point that stays while the glass grows.
     pub fn new(cx: &Cx, style: &GlassStyle, overlay: (f32, f32), what: &What, r: Rect, anchor: (f32, f32)) -> Result<Surface> {
@@ -796,7 +806,7 @@ impl Surface {
         if matches!(what, What::Menu(_)) {
             glass.over()?;
         }
-        glass.style(style, &cx.st.pal)?;
+        dress(cx, &glass, style, what)?;
         if cx.st.cfg.bar.merged && matches!(what, What::Island(_)) {
             // It lies on the glass of the whole bar.
             glass.bare()?;
@@ -861,7 +871,7 @@ impl Surface {
     }
     /// Colours or sizes changed: start over, without a transition.
     pub fn redo(&mut self, cx: &Cx, style: &GlassStyle) -> Result<()> {
-        self.glass.style(style, &cx.st.pal)?;
+        dress(cx, &self.glass, style, &self.what)?;
         for (p, _) in self.old.drain(..) {
             p.remove(&self.glass);
         }

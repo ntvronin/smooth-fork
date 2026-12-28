@@ -568,3 +568,5 @@ Downloaded = 已下载
 Headphones = 耳机
 Their progress in the pill; a click shows the file = 在胶囊中显示进度，点击可查看文件
 The pill tells when Bluetooth headphones connect = 蓝牙耳机连接时胶囊会提示
+Transparency = 透明度
+Only of the bar; at the very end the blur goes too = 仅用于任务栏；调到最大时模糊也会消失

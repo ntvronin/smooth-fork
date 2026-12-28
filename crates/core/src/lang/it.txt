@@ -565,3 +565,5 @@ Downloaded = Scaricato
 Headphones = Cuffie
 Their progress in the pill; a click shows the file = Il loro avanzamento nella pillola; un clic mostra il file
 The pill tells when Bluetooth headphones connect = La pillola avvisa quando si collegano cuffie Bluetooth
+Transparency = Trasparenza
+Only of the bar; at the very end the blur goes too = Solo della barra; alla fine sparisce anche la sfocatura

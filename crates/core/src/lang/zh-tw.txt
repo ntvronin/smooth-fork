@@ -568,3 +568,5 @@ Downloaded = 已下載
 Headphones = 耳機
 Their progress in the pill; a click shows the file = 在膠囊中顯示進度，點擊可檢視檔案
 The pill tells when Bluetooth headphones connect = 藍牙耳機連線時膠囊會提示
+Transparency = 透明度
+Only of the bar; at the very end the blur goes too = 僅用於工作列；調到最大時模糊也會消失

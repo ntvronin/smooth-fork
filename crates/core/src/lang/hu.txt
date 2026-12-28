@@ -566,3 +566,5 @@ Downloaded = Letöltve
 Headphones = Fejhallgató
 Their progress in the pill; a click shows the file = Állapotuk a kapszulában; kattintásra megmutatja a fájlt
 The pill tells when Bluetooth headphones connect = A kapszula jelzi, ha Bluetooth-fejhallgató csatlakozik
+Transparency = Átlátszóság
+Only of the bar; at the very end the blur goes too = Csak a sávé; a legvégén az elmosás is eltűnik

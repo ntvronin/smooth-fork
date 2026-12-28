@@ -566,3 +566,5 @@ Downloaded = Staženo
 Headphones = Sluchátka
 Their progress in the pill; a click shows the file = Průběh v pilulce; kliknutí ukáže soubor
 The pill tells when Bluetooth headphones connect = Pilulka oznámí připojení Bluetooth sluchátek
+Transparency = Průhlednost
+Only of the bar; at the very end the blur goes too = Jen panelu; na samém konci zmizí i rozostření

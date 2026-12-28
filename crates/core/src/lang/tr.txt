@@ -568,3 +568,5 @@ Downloaded = İndirildi
 Headphones = Kulaklık
 Their progress in the pill; a click shows the file = İlerlemeleri hapta görünür; tıklayınca dosya gösterilir
 The pill tells when Bluetooth headphones connect = Bluetooth kulaklık bağlanınca hap haber verir
+Transparency = Saydamlık
+Only of the bar; at the very end the blur goes too = Yalnızca çubuğun; en sonda bulanıklık da kaybolur

@@ -567,3 +567,5 @@ Downloaded = 다운로드 완료
 Headphones = 헤드폰
 Their progress in the pill; a click shows the file = 진행 상황을 알약에 표시하고, 클릭하면 파일을 보여 줍니다
 The pill tells when Bluetooth headphones connect = Bluetooth 헤드폰이 연결되면 알약이 알려 줍니다
+Transparency = 투명도
+Only of the bar; at the very end the blur goes too = 막대에만 적용되며, 끝까지 밀면 흐림 효과도 사라집니다

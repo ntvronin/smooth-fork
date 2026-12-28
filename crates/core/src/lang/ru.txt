@@ -565,3 +565,5 @@ Downloaded = Загружено
 Headphones = Наушники
 Their progress in the pill; a click shows the file = Ход загрузки в капсуле; щелчок показывает файл
 The pill tells when Bluetooth headphones connect = Капсула сообщает о подключении Bluetooth-наушников
+Transparency = Прозрачность
+Only of the bar; at the very end the blur goes too = Только у панели; в самом конце исчезает и размытие

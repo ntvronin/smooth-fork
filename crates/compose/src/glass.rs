@@ -194,6 +194,12 @@ impl Glass {
         self.frost.replace(Some(v));
         Ok(())
     }
+    /// Let what is behind show as it is: 0 is blurred as usual, 1 without any glass but its rim.
+    pub fn clear(&self, v: f32) -> Result<()> {
+        // The shadow is dark under the glass too, which only the backdrop hides.
+        self.backdrop.SetOpacity(1.0 - v)?;
+        self.shadow.SetOpacity(1.0 - v)
+    }
     /// Only what is on it, for something that lies on another piece of glass.
     pub fn bare(&self) -> Result<()> {
         self.backdrop.SetIsVisible(false)?;

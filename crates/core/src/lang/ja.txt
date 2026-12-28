@@ -568,3 +568,5 @@ Downloaded = ダウンロード完了
 Headphones = ヘッドホン
 Their progress in the pill; a click shows the file = 進み具合をピルに表示し、クリックでファイルを表示
 The pill tells when Bluetooth headphones connect = Bluetoothヘッドホンの接続をピルでお知らせ
+Transparency = 透明度
+Only of the bar; at the very end the blur goes too = バーのみ。最大にするとぼかしも消えます

@@ -282,14 +282,22 @@ impl Overlay {
         for s in self.bar.iter_mut().map(|b| &mut b.1).chain([&mut self.pop, &mut self.sheet, &mut self.menu, &mut self.tip, &mut self.cargo].into_iter().flatten()) {
             s.redo(&cx, &self.style)?;
         }
-        if let Some((g, ..)) = &self.dock {
-            g.style(&self.style, &st.pal)?;
+        self.tint_bar(st)?;
+        if self.dock.is_some() {
             for f in &self.lines {
                 f.color(&self.gfx, st.pal.text.alpha(0.28))?;
             }
         }
         self.target = None;
         Ok(())
+    }
+
+    /// The glass of a bar in one piece.
+    pub fn tint_bar(&self, st: &State) -> Result<()> {
+        let Some((g, ..)) = &self.dock else { return Ok(()) };
+        let (pal, clear) = st.bar_glass();
+        g.style(&self.style, &pal)?;
+        g.clear(clear)
     }
 
     /// Keep maximised windows off the bar.
@@ -494,7 +502,9 @@ impl Overlay {
             return g.move_to(shape, spring);
         }
         let g = Glass::new(&self.gfx, (self.m.w as f32, self.m.h as f32))?;
-        g.style(&self.style, &st.pal)?;
+        let (pal, clear) = st.bar_glass();
+        g.style(&self.style, &pal)?;
+        g.clear(clear)?;
         g.set_anchor(0.5, if self.ctx.place.edge == Edge::Bottom { 1.0 } else { 0.0 })?;
         g.move_to(shape, None)?;
         let c = Carrier::new(&self.gfx, &g)?;
