@@ -67,6 +67,7 @@ pub enum Msg {
     Agents(Option<Vec<Agent>>),
     /// A small picture of the desktop, its colour, and blurred ones for glass, by screen.
     Wallpaper(Pixels, Option<Color>, Vec<(isize, Pixels)>),
+    Tpt(crate::tpt::Answer),
     Wallpapers(Vec<String>),
     ChosenIcon(String, String),
     /// Colour under the pointer while picking; `true` when it was clicked.

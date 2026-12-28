@@ -60,6 +60,12 @@ pub fn to_local(utc: i64) -> i64 {
         ((out.dwHighDateTime as u64) << 32 | out.dwLowDateTime as u64) as i64 / 10_000_000 - EPOCH
     }
 }
+/// Locked, a presentation, or a game: nothing should open by itself.
+pub fn presenting() -> bool {
+    use windows::Win32::UI::Shell::*;
+    // Not `QUNS_BUSY`: our own window that covers the screen may look like that.
+    unsafe { SHQueryUserNotificationState() }.is_ok_and(|s| matches!(s, QUNS_NOT_PRESENT | QUNS_PRESENTATION_MODE | QUNS_RUNNING_D3D_FULL_SCREEN))
+}
 pub fn local_now() -> i64 {
     to_local(now())
 }

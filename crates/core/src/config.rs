@@ -117,6 +117,8 @@ pub enum Island {
     Wallpaper,
     Tray,
     ShowDesktop,
+    /// The user's day in My TPT.
+    Tpt,
 }
 
 impl Island {
@@ -134,6 +136,7 @@ impl Island {
         Island::Wallpaper,
         Island::Tray,
         Island::ShowDesktop,
+        Island::Tpt,
     ];
     /// The pill and the apps are the bar itself; the rest can be switched off.
     pub fn fixed(self) -> bool {
@@ -154,6 +157,7 @@ pub struct Config {
     pub games: Games,
     pub feeds: Feeds,
     pub ai: Ai,
+    pub mytpt: MyTpt,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -338,6 +342,27 @@ pub struct Ai {
     pub accounts: BTreeMap<String, Seat>,
 }
 
+/// The connection to My TPT. The key is not here: it is kept encrypted in a file of its own.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct MyTpt {
+    /// Of the server, `https://…`.
+    pub address: String,
+    /// Of the app, where links lead.
+    pub app: String,
+    /// Made-up data instead of the server's.
+    pub sample: bool,
+    /// Only numbers, and no cards that open by themselves.
+    pub hide: bool,
+    /// How long a card stays.
+    pub seconds: u32,
+}
+impl Default for MyTpt {
+    fn default() -> Self {
+        Self { address: String::new(), app: String::new(), sample: false, hide: false, seconds: 15 }
+    }
+}
+
 impl Default for General {
     fn default() -> Self {
         Self {
@@ -476,6 +501,7 @@ impl Config {
             games: section(&t, "games"),
             feeds: section(&t, "feeds"),
             ai: section(&t, "ai"),
+            mytpt: section(&t, "mytpt"),
         };
         c.repair();
         c
@@ -504,6 +530,7 @@ impl Config {
             self.look.accent.clear();
         }
         self.alerts.seconds = self.alerts.seconds.clamp(2, 60);
+        self.mytpt.seconds = self.mytpt.seconds.clamp(5, 120);
         self.home.focus_minutes = self.home.focus_minutes.clamp(1, 240);
     }
     pub fn load(path: &Path) -> Config {
@@ -555,6 +582,8 @@ mod tests {
         c.bar.floating_panels = true;
         assert!(!c.bar.order.contains(&Island::ShowDesktop));
         c.bar.order.push(Island::ShowDesktop);
+        c.bar.order.insert(0, Island::Tpt);
+        c.mytpt = MyTpt { address: "https://a.b/c".into(), app: "https://a.b".into(), sample: true, hide: true, seconds: 30 };
         assert_eq!(Config::parse(&toml::to_string_pretty(&c).unwrap()), c);
     }
 

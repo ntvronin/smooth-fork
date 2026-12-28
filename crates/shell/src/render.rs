@@ -141,6 +141,33 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
                 _ => What::Clips,
             }
         }
+        "tpt" | "tpt-bar" | "tpt-off" | "tpt-leave" | "tpt-car" | "tpt-wait" | "tpt-reason" | "tpt-sign" | "tpt-done" => {
+            use crate::tpt::{Card, Step};
+            use smooth_core::mytpt;
+            st.cfg.mytpt.sample = name != "tpt-off";
+            st.cfg.bar.order = vec![Island::Tpt, Island::Memory, Island::Cpu, Island::Pill, Island::Apps, Island::Status];
+            let t = &mut st.tpt;
+            t.today = (name != "tpt-off").then(|| mytpt::sample(st.now));
+            t.fresh = name == "tpt-bar";
+            t.card = Some(Card::Pending(mytpt::sample_pending(match name {
+                "tpt-car" => 1,
+                "tpt-sign" => 2,
+                _ => 0,
+            })));
+            t.queue.extend((name == "tpt-car").then(|| (Card::Pending(mytpt::sample_pending(2)), Instant::now())));
+            (t.vehicles, t.vehicle) = (Some(mytpt::sample_vehicles()), Some("1".into()));
+            t.step = match name {
+                "tpt-wait" => Step::Wait,
+                "tpt-reason" => Step::Reason,
+                "tpt-done" => Step::Done("Đã duyệt".into()),
+                _ => Step::Ask,
+            };
+            match name {
+                "tpt-bar" => return Some(vec![]),
+                "tpt" | "tpt-off" => What::Widget(Island::Tpt),
+                _ => What::Card,
+            }
+        }
         "about" => {
             st.update = new_version(true);
             What::Settings(Page::About)

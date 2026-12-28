@@ -37,6 +37,8 @@ pub enum What {
     Quick(Quick),
     Widget(Island),
     Weather,
+    /// Something new in My TPT.
+    Card,
     /// The windows of one app.
     Windows(String),
     /// One of them, taken from there by the pointer.
@@ -84,11 +86,12 @@ pub enum Page {
     Keys,
     Ai,
     Feeds,
+    Tpt,
     Privacy,
     About,
 }
 impl Page {
-    pub const ALL: [Page; 11] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Privacy, Page::About];
+    pub const ALL: [Page; 12] = [Page::General, Page::Look, Page::Bar, Page::Home, Page::Search, Page::Alerts, Page::Keys, Page::Ai, Page::Feeds, Page::Tpt, Page::Privacy, Page::About];
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -116,6 +119,17 @@ pub enum Field {
     Filter,
     /// The search in what was copied.
     Clips,
+    TptAddress,
+    TptApp,
+    TptKey,
+    /// Why something is turned down.
+    TptReason,
+}
+impl Field {
+    /// Shown as dots, and never copied or read out.
+    pub fn secret(self) -> bool {
+        matches!(self, Field::WifiPassword | Field::TptKey)
+    }
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -234,6 +248,7 @@ pub enum Act {
     ColorPicker,
     Quit,
     RestartExplorer,
+    Tpt(crate::tpt::Do),
 }
 
 #[derive(Clone, Debug, PartialEq)]
@@ -428,6 +443,7 @@ pub struct State {
     pub wallpapers: Vec<String>,
     pub recent: Vec<(String, String)>,
     pub timer: Option<Timer>,
+    pub tpt: crate::tpt::Tpt,
 
     // The interface itself.
     pub tab: Tab,
@@ -518,6 +534,7 @@ impl State {
             wallpapers: vec![],
             recent: vec![],
             timer: None,
+            tpt: Default::default(),
             tab: Tab::Stash,
             day: Date::of(now),
             month: false,

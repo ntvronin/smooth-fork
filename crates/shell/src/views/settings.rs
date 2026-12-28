@@ -28,6 +28,7 @@ fn page(p: Page) -> (char, &'static str) {
         Page::Keys => (g::KEYBOARD, tr("Shortcuts")),
         Page::Ai => (g::BOLT, tr("AI limits")),
         Page::Feeds => (g::GLOBE, tr("Weather and accounts")),
+        Page::Tpt => (g::TODO, super::tpt::NAME),
         Page::Privacy => (g::SHIELD, tr("Privacy")),
         Page::About => (g::INFO, tr("About")),
     }
@@ -192,6 +193,7 @@ pub fn island_name(i: Island) -> &'static str {
         Island::ScreenTime => tr("Screen time"),
         Island::Wallpaper => tr("Wallpaper"),
         Island::ShowDesktop => tr("Show desktop"),
+        Island::Tpt => super::tpt::NAME,
     }
 }
 
@@ -300,7 +302,7 @@ fn rows(l: &mut List, p: Page) {
             l.section(tr("Islands"));
             l.note(tr("Drag islands along the bar to arrange them."));
             l.button(tr("Tray icons"), "", tr("Choose"), Act::Open(What::Quick(Quick::Tray)));
-            for i in Island::ALL.iter().copied().filter(|i| !i.fixed() && *i != Island::Tray) {
+            for i in Island::ALL.iter().copied().filter(|i| !i.fixed() && !matches!(i, Island::Tray | Island::Tpt)) {
                 let on = cfg.bar.order.contains(&i);
                 l.switch(island_name(i), "", on, Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != i) } else { c.bar.order.push(i) })));
             }
@@ -496,6 +498,34 @@ fn rows(l: &mut List, p: Page) {
             l.field(tr("Add a calendar"), tr("Private .ics address from Google, Outlook or Apple"), Field::Calendar, "https://…");
             l.section(tr("Accounts"));
             l.field("GitHub", tr("Shows public contributions of this user"), Field::Github, tr("User name"));
+        }
+        // In Vietnamese only, like the app it belongs to.
+        Page::Tpt => {
+            let t = &st.tpt;
+            let on = cfg.bar.order.contains(&Island::Tpt);
+            l.section("Trên thanh");
+            l.switch(
+                "Hiện cụm My TPT",
+                "Việc hôm nay, lịch và những gì đang chờ anh",
+                on,
+                Act::Set(Rc::new(move |c| if on { c.bar.order.retain(|x| *x != Island::Tpt) } else { c.bar.order.insert(0, Island::Tpt) })),
+            );
+            l.toggle("Ẩn nội dung", "Chỉ hiện số đếm, thẻ không tự bật; dùng khi trình chiếu hoặc có khách", cfg.mytpt.hide, |c| c.mytpt.hide ^= true);
+            l.pick("Thẻ tự thu sau", "", picks!(cfg.mytpt.seconds, mytpt.seconds; "8 giây" => 8, "15 giây" => 15, "30 giây" => 30, "60 giây" => 60));
+            l.section("Kết nối");
+            l.field("Địa chỉ cổng", "Edge Function taskbar-agenda", Field::TptAddress, "https://…");
+            l.field("Địa chỉ ứng dụng", "Nơi mở ra khi bấm vào một mục", Field::TptApp, "https://…");
+            if t.key.is_some() {
+                l.button("Mã kết nối", "Đã lưu, mã hóa theo tài khoản Windows này", "Xóa mã", Act::Tpt(crate::tpt::Do::Forget));
+            } else {
+                l.field("Mã kết nối", "Tạo trong My TPT; dán vào đây rồi nhấn Enter", Field::TptKey, "Dán mã");
+            }
+            l.button("Trạng thái", &super::tpt::status(st), "Kiểm tra", Act::Tpt(crate::tpt::Do::Refresh));
+            l.section("Dùng thử");
+            l.toggle("Dữ liệu mẫu", "Không gửi gì lên My TPT; để xem và bấm thử trước", cfg.mytpt.sample, |c| c.mytpt.sample ^= true);
+            if cfg.mytpt.sample {
+                l.button("Thẻ mẫu", "Lần lượt: đơn nghỉ, mượn xe, chờ ký, lái thử", "Cho hiện một thẻ", Act::Tpt(crate::tpt::Do::Sample));
+            }
         }
         Page::Privacy => {
             l.section(tr("What stays here"));

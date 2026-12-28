@@ -104,6 +104,7 @@ fn detail(st: &State, i: Island) -> String {
             what + &all.join(", ")
         }
         Island::ScreenTime => span(st.screen.total(Date::of(st.now))),
+        Island::Tpt => super::tpt::summary(st),
         _ => String::new(),
     }
 }
@@ -151,6 +152,7 @@ fn whole(st: &State, i: Island) -> Option<(String, Act)> {
         Island::ScreenTime => w("Screen time"),
         Island::Wallpaper => w("Wallpaper"),
         Island::ShowDesktop => Some((super::settings::island_name(i).into(), Act::ShowDesktop)),
+        Island::Tpt => Some((super::tpt::NAME.into(), Act::Toggle(What::Widget(i)))),
         Island::Status | Island::Apps | Island::Tray => None,
     }
 }
@@ -438,6 +440,49 @@ fn island(f: &mut Flow, st: &State, ctx: Ctx, i: Island) {
             }
             f.gap(5.0);
             f.text(&span(st.screen.total(day)), 13.0, 600, c.text);
+        }
+        Island::Tpt => {
+            let t = &st.tpt;
+            if t.fresh {
+                // Something came in and nobody has looked yet.
+                if let Some(ui) = &mut f.ui {
+                    let a = ui.p.area();
+                    ui.p.fill(a, super::curve(st, a.h / 2.0), c.accent.alpha(0.16));
+                }
+            }
+            let day = t.today.as_ref();
+            let off = day.is_none() || t.trouble.is_some();
+            f.icon(g::TODO, 15.0, if off { c.faint } else { c.accent });
+            f.gap(7.0);
+            let Some(d) = day else {
+                f.text(super::tpt::NAME, 12.5, 400, c.dim);
+                return f.gap(14.0);
+            };
+            if let Some(left) = t.countdown() {
+                f.sized(&format!("Gửi sau {left}s"), "Gửi sau 8s", 12.5, 600, c.warn);
+                return f.gap(14.0);
+            }
+            let (done, all) = d.count();
+            f.text(&format!("{done}/{all}"), 13.0, 600, if d.late() { c.bad } else { c.text });
+            f.gap(4.0);
+            f.text("việc", 12.5, 400, c.dim);
+            if !d.pending.is_empty() {
+                let s = format!("{} chờ", d.pending.len());
+                let w = f.sh.measure(&s, 12.0, 600, None).0.ceil() + 15.0;
+                f.gap(9.0);
+                f.add(w, |ui, r| {
+                    let r = r.center(w, 22.0);
+                    ui.p.fill(r, 7.0, c.warn.alpha(0.2));
+                    ui.center(&s, r, 12.0, 600, c.warn);
+                });
+            }
+            if let Some((at, e)) = d.soon(st.now - t.zone, 3600).filter(|_| !st.cfg.mytpt.hide) {
+                f.gap(10.0);
+                f.text(&st.clock(minutes(at + t.zone)), 13.0, 600, c.text);
+                f.gap(5.0);
+                let w = f.sh.measure(&e.title, 12.5, 400, None).0.min(130.0).ceil() + 1.0;
+                f.add(w, |ui, r| ui.text(&e.title, r, 12.5, 400, c.dim));
+            }
         }
         Island::Wallpaper => {
             f.x = 5.0;

@@ -71,6 +71,9 @@ pub enum Tick {
     Github,
     Limits,
     Agents,
+    /// Ask My TPT, and see to the card it opened.
+    Tpt,
+    TptCard,
     /// Is there a new version?
     Update,
     /// What an update has left behind can go.
@@ -204,7 +207,7 @@ pub struct App {
     /// The screen where the pointer called the bar back.
     pub revealed: Option<isize>,
     pub game: bool,
-    visible: bool,
+    pub visible: bool,
     /// The player whose sound moves the bars.
     listening: Option<String>,
     used: (String, i64),
@@ -336,6 +339,7 @@ impl App {
             pins_were: vec![],
             quit: false,
         };
+        a.st.tpt.key = os::secret::load(&crate::tpt::key_file());
         a.tidy();
         if a.st.stash.forget_codes() {
             a.unsaved.stash = true;
@@ -355,7 +359,7 @@ impl App {
         a.wallpaper();
         a.power();
         let now = Instant::now();
-        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Look] {
+        for t in [Tick::Minute, Tick::Weather, Tick::Calendars, Tick::Github, Tick::Limits, Tick::Agents, Tick::Tpt, Tick::Look] {
             a.at(t, now);
         }
         a.arrived();
@@ -706,6 +710,8 @@ impl App {
                 (self.agents_at, self.st.agents) = (None, None);
                 self.dirty |= topic::APPS | topic::PILL;
             }
+            Tick::Tpt => self.tpt_ask(),
+            Tick::TptCard => self.tpt_card(),
             Tick::Update => {
                 if self.st.cfg.general.updates && !self.st.update.busy() {
                     crate::update::look(&self.link);
@@ -791,7 +797,7 @@ impl App {
             Ev::Resumed => {
                 self.after(Tick::Display, 800);
                 self.after(Tick::Minute, 0);
-                for t in [Tick::Weather, Tick::Calendars, Tick::Github] {
+                for t in [Tick::Weather, Tick::Calendars, Tick::Github, Tick::Tpt] {
                     self.later(t, 8000);
                 }
                 let _ = self.to.net.send(net::Cmd::Refresh);
@@ -936,6 +942,7 @@ impl App {
         let st = &mut self.st;
         match m {
             Msg::Key(k) => self.key(k),
+            Msg::Tpt(a) => self.tpt_answer(a),
             Msg::Players(players) => {
                 st.players = players;
                 self.dirty |= topic::PLAYERS;
@@ -1675,6 +1682,7 @@ impl App {
         });
         let island = match &what {
             What::Widget(i) => *i,
+            What::Card => Island::Tpt,
             What::Weather | What::Quick(_) => Island::Status,
             What::Start if self.st.cfg.bar.floats() => Island::Apps,
             What::Windows(_) => Island::Apps,
@@ -1773,6 +1781,11 @@ impl App {
             What::Update if self.st.update.release.is_none() => self.look_for_update(),
             What::Widget(Island::Wallpaper) => jobs::wallpapers(&self.link),
             What::Widget(Island::Ai) => self.after(Tick::Limits, 0),
+            What::Widget(Island::Tpt) => {
+                self.st.tpt.fresh = false;
+                self.dirty |= topic::TPT;
+                self.later(Tick::Tpt, 0);
+            }
             What::Widget(Island::ScreenTime) => {
                 self.st.screen_day = 0;
                 self.screen_time();
@@ -1783,7 +1796,7 @@ impl App {
             }
             What::Settings(_) => {
                 let c = &self.st.cfg;
-                for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github)] {
+                for (f, t) in [(Field::Name, &c.general.name), (Field::Font, &c.look.font), (Field::Github, &c.feeds.github), (Field::TptAddress, &c.mytpt.address), (Field::TptApp, &c.mytpt.app)] {
                     self.st.drafts.insert(f, TextBox::new(t));
                 }
                 self.st.autostart = crate::install::autostart();
@@ -1831,6 +1844,7 @@ impl App {
     pub fn forget_password(&mut self) {
         self.st.wifi_ask = None;
         self.st.drafts.remove(&Field::WifiPassword);
+        self.st.drafts.remove(&Field::TptKey);
     }
     pub fn close_menu(&mut self) {
         if self.shown.menu.take().is_some() {
@@ -1893,6 +1907,10 @@ impl App {
         let again = self.said.0 == text && self.said.1.elapsed() < Duration::from_secs(4);
         self.said = (text, Instant::now());
         if again || self.told_by_shot(&n.aumid) {
+            return;
+        }
+        // The bar has a place of its own for these.
+        if self.tpt_tells(&n) {
             return;
         }
         // The agents of T3 Code are told about by `agents`, which knows the thread.
@@ -2216,6 +2234,9 @@ impl App {
         }
         if now.general.updates && !was.general.updates {
             self.look_for_update();
+        }
+        if was.mytpt != now.mytpt || was.bar.order.contains(&Island::Tpt) != now.bar.order.contains(&Island::Tpt) {
+            self.tpt_changed(was.mytpt.sample != now.mytpt.sample || was.mytpt.address != now.mytpt.address);
         }
         if was.feeds.github != now.feeds.github {
             self.st.github.clear();
