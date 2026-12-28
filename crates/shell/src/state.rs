@@ -651,7 +651,7 @@ impl State {
         let mut v: Vec<_> = self.players.iter().filter(|p| p.can_play_pause && !p.title.is_empty()).collect();
         if let Some(t) = &self.track {
             let same = |p: &&os::media::Player| p.app == t.app;
-            if let Some(i) = v.iter().position(|p| same(p) && p.title == t.title).or_else(|| v.iter().position(|p| same(p))) {
+            if let Some(i) = v.iter().position(|p| same(p) && p.title == t.title).or_else(|| v.iter().position(same)) {
                 v.remove(i);
             }
         }

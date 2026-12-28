@@ -285,7 +285,7 @@ pub fn start(post: Post<Option<Track>>, post_players: Post<Vec<Player>>) -> Send
                 }
             }
             if cmd == Cmd::Titles {
-                transports.iter_mut().for_each(|p| p.read_title());
+                transports.iter_mut().for_each(Transport::read_title);
             }
             if matches!(cmd, Cmd::Sessions | Cmd::Players | Cmd::Titles) {
                 let next: Vec<_> = transports.iter().filter_map(|p| p.state().ok()).collect();
