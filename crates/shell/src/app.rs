@@ -77,6 +77,8 @@ pub enum Tick {
     Clean,
     Save,
     Restyle,
+    /// Has Explorer really kept the bar's place free? So many looks are left.
+    Strip(u8),
     Display,
     Trim,
     /// The second click of a double click on a tray icon did not come.
@@ -599,6 +601,12 @@ impl App {
                 }
                 self.shot_expires();
                 self.dirty |= topic::PILL | topic::NOTES;
+            }
+            Tick::Strip(left) => {
+                let missing = self.screens.iter_mut().fold(false, |any, s| s.insist() || any);
+                if missing && left > 0 {
+                    self.after(Tick::Strip(left - 1), 2000);
+                }
             }
             Tick::Paste => self.go_on_pasting(),
             Tick::Land => self.land(),
@@ -1385,6 +1393,9 @@ impl App {
         let on = c.bar.reserve_space && c.bar.hide == Hide::Never && c.general.replace_taskbar && !self.run.trial;
         for s in &mut self.screens {
             s.reserve(on);
+        }
+        if on {
+            self.after(Tick::Strip(5), 1500);
         }
     }
 

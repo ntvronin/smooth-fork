@@ -322,6 +322,18 @@ impl Overlay {
             self.reserve(true);
         }
     }
+    /// Explorer can lose a strip while it is busy with another one, and then ignores the same request. Start
+    /// over with those. `true`: there was one.
+    pub fn insist(&mut self) -> bool {
+        let (height, top) = ((layout::STRIP * self.scale).round() as i32, self.ctx.place.edge == Edge::Top);
+        let work = smooth_platform::taskbar::work_area(self.m.id);
+        let lost = self.strip.is_some() && work.is_some_and(|w| smooth_platform::taskbar::strip_uncovered(w, &self.m, top, height));
+        if lost {
+            self.forget_strip();
+            self.reserve(true);
+        }
+        lost
+    }
     /// The part of the monitor the bar needs, down to the edge: `left, top, right, bottom`.
     pub fn area(&self) -> (i32, i32, i32, i32) {
         let (m, h) = (&self.m, ((layout::STRIP + 4.0 - layout::MARGIN) * self.scale).round() as i32);
