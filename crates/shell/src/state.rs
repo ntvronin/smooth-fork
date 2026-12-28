@@ -653,7 +653,7 @@ impl State {
         let body = 1.0 - clear;
         p.tint = (p.tint.0.alpha(body), p.tint.1.alpha((body * 1.06).min(1.0)));
         // First the colour goes, and only at the end the blur.
-        (p, ((clear - 0.8) / 0.2).clamp(0.0, 1.0))
+        (p, (clear * 5.0 - 4.0).clamp(0.0, 1.0))
     }
     /// Everything else that could play, next to what the pill and the home panel show.
     pub fn other_players(&self) -> Vec<&os::media::Player> {
