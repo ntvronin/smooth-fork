@@ -56,3 +56,21 @@ jobs:
         with:
           name: previews
           path: previews
+
+  # A file really dragged over the bar.
+  drag:
+    needs: release
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: smooth-x64
+          path: bin
+      - shell: powershell
+        run: .github\tests\drag.ps1 -Smooth "$PWD\bin\smooth.exe" -Out "$PWD\shots"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: drag-shots
+          path: shots

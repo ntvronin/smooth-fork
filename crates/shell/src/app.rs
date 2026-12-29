@@ -46,6 +46,8 @@ pub enum Tick {
     Look,
     Cover,
     Tip,
+    /// Something dragged has rested on an app or a picture of a window.
+    Spring,
     /// The pointer left a preview.
     Unhover,
     /// Nothing has come of what was started.
@@ -227,6 +229,8 @@ pub struct App {
     bubble: (isize, smooth_core::bubble::Bubble),
     /// The last version of a screenshot that is being drawn on.
     pub sketch: Option<u64>,
+    /// What something dragged from another program rests on, and the screen it is on.
+    pub resting: Option<(isize, crate::input::Rest)>,
     /// What is being dragged into another program.
     pub taking: Option<crate::clips::Taking>,
     /// Bring what is selected into view after the next painting.
@@ -321,6 +325,7 @@ impl App {
             visible: true,
             listening: None,
             used: (String::new(), util::now()),
+            resting: None,
             said: (String::new(), Instant::now()),
             failed: 0,
             tray_click: None,
@@ -634,6 +639,7 @@ impl App {
             }
             Tick::Cover => taskbar::cover_again(),
             Tick::Tip => self.show_tip(),
+            Tick::Spring => self.spring(),
             Tick::Unhover => {
                 if self.soft {
                     self.close(false);
@@ -837,7 +843,7 @@ impl App {
             Ev::Call(Call::Quit) => self.quit(),
             Ev::Call(Call::Show) => self.open(What::Settings(Page::General), None, None),
             Ev::Drop(h, files, text) => self.dropped(h, files, text),
-            Ev::Drag(h, at) => self.dragged(h, at),
+            Ev::Drag(h, at, keep) => self.dragged(h, at, keep),
             Ev::Ask(h, n, a) => self.asked(h, n, a),
             e => self.input(e),
         }

@@ -43,12 +43,28 @@ pub enum Grab {
     Window,
 }
 
+/// What something dragged from another program can rest on.
+#[derive(Clone, Debug, PartialEq)]
+pub enum Rest {
+    App(String),
+    Window(isize),
+}
+fn rest(a: &Act) -> Option<Rest> {
+    match a {
+        Act::App(id) => Some(Rest::App(id.clone())),
+        Act::Window(w) => Some(Rest::Window(*w)),
+        _ => None,
+    }
+}
+
 /// Pointer travel that turns a click into a drag.
 const APP_DRAG: f32 = 5.0;
 const ISLAND_DRAG: f32 = 9.0;
 const TAKE_DRAG: f32 = 6.0;
 /// A click on a preview may be a hurried one.
 const WINDOW_DRAG: f32 = 14.0;
+/// How long something dragged rests on an app before its window comes, in milliseconds.
+const REST: u64 = 450;
 /// How far one notch of the wheel scrolls.
 const NOTCH: f32 = 92.0;
 
@@ -1234,27 +1250,79 @@ impl App {
 
     // Dragging from other programs.
 
-    pub fn dragged(&mut self, h: isize, at: Option<(i32, i32)>) {
+    /// Something from another program is over the bar. Rested on an app it brings the app's window,
+    /// so that it can be dropped there, as on the taskbar of Windows.
+    pub fn dragged(&mut self, h: isize, at: Option<(i32, i32)>, keep: bool) {
         let Some(n) = self.index(h) else { return };
-        match at {
-            Some((sx, sy)) => {
-                self.last = (sx, sy);
-                self.at_the_edge(n);
-                let (x, y) = self.screens[n].desktop_point(sx, sy);
-                let on_pill = matches!(self.screens[n].hit(x, y), Some((Slot::Bar(Island::Pill), _)));
-                if on_pill && self.shown.panel.is_none() && self.st.cfg.home.stash {
-                    (self.st.tab, self.st.day) = (Tab::Stash, self.st.today());
-                    if let (m, Some(r)) = (self.screens[n].m.id, self.screens[n].island(Island::Pill)) {
-                        self.open_soft(What::Home, m, r);
+        let Some((sx, sy)) = at else {
+            self.end_drag(n);
+            return self.after(Tick::Unhover, 350);
+        };
+        self.last = (sx, sy);
+        self.at_the_edge(n);
+        let (x, y) = self.screens[n].desktop_point(sx, sy);
+        self.point(n, Some((x, y)));
+        // Pictures come at the time of the drag, and words would only be in the way.
+        self.hide_tip();
+        let hit = self.screens[n].hit(x, y);
+        let on = hit.and_then(|(s, p)| self.screens[n].spot(s, p?)).and_then(|(s, _)| rest(&s.act)).map(|r| (h, r));
+        if on != self.resting {
+            self.cancel(Tick::Spring);
+            if on.is_some() {
+                self.after(Tick::Spring, REST);
+            }
+            self.resting = on;
+        }
+        if keep && matches!(hit, Some((Slot::Bar(Island::Pill), _))) && self.shown.panel.is_none() && self.st.cfg.home.stash {
+            (self.st.tab, self.st.day) = (Tab::Stash, self.st.today());
+            if let (m, Some(r)) = (self.screens[n].m.id, self.screens[n].island(Island::Pill)) {
+                self.open_soft(What::Home, m, r);
+            }
+        }
+        self.cancel(Tick::Unhover);
+    }
+    /// What was dragged has gone or was let go.
+    fn end_drag(&mut self, n: usize) {
+        self.cancel(Tick::Spring);
+        self.resting = None;
+        self.point(n, None);
+    }
+    /// What is being dragged has rested long enough.
+    pub fn spring(&mut self) {
+        let Some((h, on)) = self.resting.clone() else { return };
+        let Some(n) = self.index(h) else { return };
+        let monitor = self.screens[n].m.id;
+        match on {
+            Rest::Window(w) => self.hand_to(w),
+            Rest::App(id) => {
+                let all: Vec<isize> = self.st.windows_on(&id, monitor).iter().map(|w| w.hwnd).collect();
+                match all[..] {
+                    // Nothing is started for something that only passes by.
+                    [] => {}
+                    [w] => self.hand_to(w),
+                    _ => {
+                        let from = self.hover.and_then(|(_, s, p)| self.screens[n].spot(s, p?)).map(|(_, r)| r);
+                        if let Some(r) = from.filter(|_| self.soft || self.shown.panel.is_none()) {
+                            self.open_soft(What::Windows(id), monitor, r);
+                        }
                     }
                 }
-                self.cancel(Tick::Unhover);
             }
-            None => self.after(Tick::Unhover, 350),
         }
     }
-    pub fn dropped(&mut self, _h: isize, files: Vec<String>, text: Option<String>) {
+    /// Bring a window for something to be dropped on it. Unlike a click, this never puts it away.
+    fn hand_to(&mut self, w: isize) {
+        self.close(false);
+        let there = self.st.active == w && !self.st.wins.iter().any(|x| x.hwnd == w && x.minimized);
+        if !there && !self.run.hands_off {
+            wins::activate(w);
+        }
+    }
+    pub fn dropped(&mut self, h: isize, files: Vec<String>, text: Option<String>) {
         use smooth_core::stash::StashKind;
+        if let Some(n) = self.index(h) {
+            self.end_drag(n);
+        }
         if !files.is_empty() {
             self.keep(StashKind::Files(files));
         } else if let Some(t) = text.filter(|t| !t.trim().is_empty()) {
@@ -1339,6 +1407,14 @@ mod tests {
         assert_eq!(first_tray(controls.into_iter().chain(icons)), Some(Place::Chrome(1)));
     }
 
+    #[test]
+    fn only_apps_and_windows_come_for_what_is_dragged() {
+        assert_eq!(rest(&Act::App("Zalo".into())), Some(Rest::App("Zalo".into())));
+        assert_eq!(rest(&Act::Window(7)), Some(Rest::Window(7)));
+        // Neither starting nor closing anything is what a file on its way asks for.
+        assert_eq!(rest(&Act::CloseApp("Zalo".into())), None);
+        assert_eq!(rest(&Act::Toggle(What::Start)), None);
+    }
     #[test]
     fn a_key_opens_its_panel_where_the_pointer_is() {
         let (start, home, clips) = (What::Start, What::Home, What::Clips);
