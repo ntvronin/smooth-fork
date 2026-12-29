@@ -27,9 +27,12 @@ function Glide($x, $y) {
   $c = [Windows.Forms.Cursor]::Position
   1..25 | ForEach-Object { [void][U]::SetCursorPos($c.X + ($x - $c.X) * $_ / 25, $c.Y + ($y - $c.Y) * $_ / 25); [U]::mouse_event(1, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep -Milliseconds 12 }
 }
+function Mine {
+  $all = @(Get-CimInstance Win32_Process -Filter "Name='smooth.exe'" | ForEach-Object { [Windows.Automation.PropertyCondition]::new([Windows.Automation.AutomationElement]::ProcessIdProperty, [int]$_.ProcessId) })
+  if ($all.Count -gt 1) { [Windows.Automation.OrCondition]::new([Windows.Automation.Condition[]]$all) } else { $all[0] }
+}
 function Bar($like) {
-  $pid2 = (Get-Process smooth).Id
-  $c = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ProcessIdProperty), $pid2
+  $c = Mine
   foreach ($w in [Windows.Automation.AutomationElement]::RootElement.FindAll('Children', $c)) {
     foreach ($e in $w.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition)) {
       if ($e.Current.Name -match $like) { return $e }
@@ -37,7 +40,7 @@ function Bar($like) {
   }
 }
 function All {
-  $c = New-Object Windows.Automation.PropertyCondition ([Windows.Automation.AutomationElement]::ProcessIdProperty), (Get-Process smooth).Id
+  $c = Mine
   foreach ($w in [Windows.Automation.AutomationElement]::RootElement.FindAll('Children', $c)) { foreach ($e in $w.FindAll('Descendants', [Windows.Automation.Condition]::TrueCondition)) { "$($e.Current.Name) @ $($e.Current.BoundingRectangle)" } }
 }
 $bad = 0
