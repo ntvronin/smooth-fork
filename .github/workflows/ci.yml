@@ -46,7 +46,7 @@ jobs:
       - shell: pwsh
         run: |
           New-Item -ItemType Directory previews | Out-Null
-          foreach ($v in 'tpt','tpt-bar','tpt-off','tpt-leave','tpt-car','tpt-wait','tpt-reason','tpt-sign','tpt-done','settings-tpt') {
+          foreach ($v in 'bar','bar-calls','bar-calls-many','tpt','tpt-bar','tpt-off','tpt-leave','tpt-car','tpt-wait','tpt-reason','tpt-sign','tpt-done','settings-tpt') {
             foreach ($t in 'light','dark') {
               Start-Process -Wait -NoNewWindow target\release\smooth.exe -ArgumentList '--render',$v,"previews\$v-$t.png",$t,'vi','merged','scale=1.5'
             }

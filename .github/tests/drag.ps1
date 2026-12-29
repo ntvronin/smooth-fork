@@ -11,6 +11,10 @@ public static class U {
   [DllImport("user32.dll")] public static extern void mouse_event(uint f, int x, int y, uint d, UIntPtr e);
   [DllImport("user32.dll")] public static extern IntPtr GetForegroundWindow();
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
+  [StructLayout(LayoutKind.Sequential)] public struct FI { public uint cb; public IntPtr h; public uint f, n, t; }
+  [DllImport("user32.dll")] static extern bool FlashWindowEx(ref FI i);
+  public static void Flash(IntPtr h) { var i = new FI { h = h, f = 2 | 12, n = 3, t = 0 }; i.cb = (uint)Marshal.SizeOf(i); FlashWindowEx(ref i); }
+  [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr h);
   [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] public static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
   public static string Front() { var s = new StringBuilder(300); GetWindowText(GetForegroundWindow(), s, 300); return s.ToString(); }
@@ -90,6 +94,17 @@ if ($p) {
   Check 'resting on a picture brings that window' ([U]::Front() -match 'note2')
 }
 Glide 400 300; [U]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1
+
+# An app that wants the user says so beside its icon until it is looked at.
+$hs | ForEach-Object { [void][U]::ShowWindow($_, 6) }; Start-Sleep 1
+Glide 400 300; [U]::mouse_event(2, 0, 0, 0, [UIntPtr]::Zero); [U]::mouse_event(4, 0, 0, 0, [UIntPtr]::Zero); Start-Sleep 1
+$was = (Bar '^Notepad').Current.BoundingRectangle.Width
+[U]::Flash($hs[0]); Start-Sleep 2; Shot '5-calls'
+$b = (Bar '^Notepad').Current; "calls: $($b.Name), $was -> $($b.BoundingRectangle.Width)"
+Check 'an app that flashes gets wider and says why' ($b.Name -match 'anh' -and $b.BoundingRectangle.Width -gt $was + 20)
+[void][U]::ShowWindow($hs[0], 9); [void][U]::SetForegroundWindow($hs[0]); Start-Sleep 2; Shot '6-looked'
+$b = (Bar '^Notepad').Current; "after: $($b.Name), $($b.BoundingRectangle.Width)"
+Check 'looked at, it is as before' ($b.Name -notmatch 'anh' -and [Math]::Abs($b.BoundingRectangle.Width - $was) -lt 3)
 Check 'no crash' (-not (Test-Path "$dir\crash.txt") -and (Get-Process smooth -ErrorAction SilentlyContinue))
 if (Test-Path "$dir\crash.txt") { Get-Content "$dir\crash.txt" }
 exit $bad

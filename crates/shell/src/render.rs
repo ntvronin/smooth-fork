@@ -91,6 +91,15 @@ fn pick(st: &mut State, name: &str) -> Option<Vec<What>> {
     let island = |s: &str| Island::ALL.iter().copied().find(|i| format!("{i:?}").to_lowercase() == s);
     Some(vec![match name {
         "bar" => return Some(vec![]),
+        "bar-calls" | "bar-calls-many" => {
+            use smooth_core::calls::{Call, Why};
+            let all = [(Why::News, 3), (Why::Waits, 1), (Why::Done, 1), (Why::News, 1), (Why::Waits, 1)];
+            let n = if name == "bar-calls" { 3 } else { 5 };
+            for (t, (why, count)) in st.tasks.iter().skip(1).zip(all).take(n) {
+                st.calls.insert(t.id.clone(), Call { why, count });
+            }
+            return Some(vec![]);
+        }
         "home" => What::Home,
         "month" => {
             st.month = true;

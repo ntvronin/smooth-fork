@@ -224,6 +224,8 @@ impl App {
             Act::NotesClear => {
                 self.to.notes(notify::Cmd::Clear);
                 self.st.notes.clear();
+                self.st.calls.clear();
+                self.dirty |= topic::APPS;
                 self.st.toast = None;
                 self.dirty |= topic::NOTES;
             }

@@ -942,6 +942,10 @@ impl App {
             self.dirty |= topic::APPS;
         }
         self.used.0 = self.st.owner.get(&h).cloned().unwrap_or_default();
+        // Looked at is answered.
+        if self.st.calls.remove(&self.used.0).is_some() {
+            self.dirty |= topic::APPS;
+        }
     }
 
     pub fn message(&mut self, m: Msg) {
@@ -1919,6 +1923,7 @@ impl App {
         if self.tpt_tells(&n) {
             return;
         }
+        self.call(&n);
         // The agents of T3 Code are told about by `agents`, which knows the thread.
         if self.st.cfg.alerts.agents != Agents::Off && self.st.t3().is_some_and(|a| a.id == self.st.sender(&n)) {
             return;
@@ -1936,6 +1941,22 @@ impl App {
         if self.st.cfg.alerts.in_pill && !self.quiet() {
             self.st.toast = Some(Toast { note: n, until: Instant::now() + secs, to: To::Sender });
             self.dirty |= topic::NOTES;
+        }
+    }
+    /// Say beside its icon what an app wants, unless the user is looking at it.
+    fn call(&mut self, n: &notify::Note) {
+        use smooth_core::calls::{assistant, why, Call};
+        let id = self.st.sender(n);
+        if self.st.owner.get(&self.st.active) == Some(&id) || !self.st.tasks.iter().any(|t| t.id == id) {
+            return;
+        }
+        let why = why(assistant(&id, &self.st.app_name(&id)), &n.title, &n.body);
+        let was = self.st.calls.get(&id).copied();
+        let now = Call::and(was, why);
+        if was != Some(now) {
+            self.st.calls.insert(id.clone(), now);
+            self.poke(&id, Poke::Hop(LEAP));
+            self.dirty |= topic::APPS;
         }
     }
     /// A message of our own.

@@ -1,6 +1,7 @@
 //! Everything the interface can show, and everything it can ask for.
 use smooth_compose::Bitmap;
 use smooth_core::agents::{Agent, Phase};
+use smooth_core::calls::{self, Call, Why};
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Agents, AppsOn, Config, Island};
 use smooth_core::date::{minutes, Date};
@@ -386,6 +387,8 @@ pub struct State {
     pub names: HashMap<String, String>,
     pub active: isize,
     pub attention: HashSet<isize>,
+    /// What apps have said since the user last looked at them.
+    pub calls: std::collections::HashMap<String, Call>,
     pub tasks: Vec<Task>,
     pub order: Vec<String>,
     pub taskbar_pins: Vec<String>,
@@ -484,6 +487,7 @@ impl State {
             names: Default::default(),
             active: 0,
             attention: Default::default(),
+            calls: Default::default(),
             agents: None,
             tasks: vec![],
             order: vec![],
@@ -700,7 +704,21 @@ impl State {
     }
     /// Does a program want the user?
     pub fn alert(&self, t: &Task) -> bool {
-        t.windows.iter().any(|w| self.attention.contains(w)) || !t.windows.is_empty() && self.t3().is_some_and(|a| a.id == t.id) && self.agents.iter().flatten().any(|a| a.phase.waits())
+        self.call(t).is_some()
+    }
+    /// What it wants, and that in words.
+    pub fn call(&self, t: &Task) -> Option<(Call, String)> {
+        let name = self.app_name(&t.id);
+        let c = match self.calls.get(&t.id) {
+            Some(c) => *c,
+            None if self.waits(t) => Call { why: Why::Waits, count: 1 },
+            None if t.windows.iter().any(|w| self.attention.contains(w)) => Call { why: Why::Flash, count: 1 },
+            None => return None,
+        };
+        Some((c, c.words(calls::chat(&t.id, &name))))
+    }
+    fn waits(&self, t: &Task) -> bool {
+        !t.windows.is_empty() && self.t3().is_some_and(|a| a.id == t.id) && self.agents.iter().flatten().any(|a| a.phase.waits())
     }
     /// The first event starting within the hour, own ones included.
     fn next_event(&self) -> Option<(i64, &str)> {

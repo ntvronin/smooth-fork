@@ -4,11 +4,13 @@ use crate::ui::*;
 use smooth_compose::painter::Shared;
 use smooth_compose::Align;
 use smooth_core::agents::Phase;
+use smooth_core::calls::Why;
 use smooth_core::color::{Color, Palette};
 use smooth_core::config::{Ai, Count, Detail, DiskShows, Island};
 use smooth_core::date::{countdown, minutes, Date};
 use smooth_core::feeds::Sky;
 use smooth_core::i18n::{plural, span, tr, weekday_short};
+use smooth_core::tasks::Task;
 use smooth_core::{rect, Rect};
 use smooth_platform::media::{Button, Cmd};
 
@@ -515,6 +517,27 @@ pub fn level_color(c: &Palette, level: u8) -> Color {
     }
 }
 
+/// So many apps say in words what they want; any more only change colour, or the bar would grow without end.
+const TALKERS: usize = 3;
+/// The apps that want the user, with what they say and how much wider it makes them.
+fn talk(st: &State, sh: &Shared, tasks: &[Task]) -> Vec<Option<(Why, String, f32)>> {
+    let mut left = TALKERS;
+    let one = |t: &Task| {
+        let (c, words) = st.call(t)?;
+        if left == 0 {
+            return Some((c.why, String::new(), 0.0));
+        }
+        left -= 1;
+        let w = sh.measure(&words, 12.5, 600, None).0.ceil() + 9.0;
+        Some((c.why, words, w))
+    };
+    tasks.iter().map(one).collect()
+}
+/// How much wider the apps get by what they say.
+pub fn talk_width(st: &State, sh: &Shared, monitor: isize) -> f32 {
+    talk(st, sh, &st.tasks_on(monitor)).iter().flatten().map(|t| t.2).sum()
+}
+
 fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     let c = f.c;
     let icon = st.cfg.bar.icon_size;
@@ -528,13 +551,28 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
     });
     let tasks = st.tasks_on(ctx.monitor);
     let n = tasks.len().min(ctx.apps);
-    for t in &tasks[..n] {
-        f.add(SLOT, |ui, r| {
+    let says = talk(st, f.sh, &tasks[..n]);
+    for (t, says) in tasks[..n].iter().zip(says) {
+        f.add(SLOT + says.as_ref().map_or(0.0, |s| s.2), |ui, all| {
+            // The icon stays at the left, the words come after it.
+            let r = rect(all.x, all.y, SLOT, all.h);
             let name = st.app_name(&t.id);
             let on = t.windows.contains(&st.active);
-            let alert = st.alert(t);
             let open = if t.windows.is_empty() { String::new() } else { format!(", {}", plural(t.windows.len() as u64, "window", "windows")) };
-            let s = ui.spot(r.center(38.0, 34.0), &format!("{name}{open}"), super::curve(st, 11.0), Act::App(t.id.clone()));
+            let place = all.inset(2.0, 0.0).center(all.w - 4.0, 34.0);
+            if let Some((why, words, w)) = &says {
+                let col = match why {
+                    Why::Waits | Why::Flash => c.warn,
+                    Why::Done => c.good,
+                    Why::News => c.accent,
+                };
+                ui.p.fill(place, super::curve(st, 11.0), col.alpha(if c.dark { 0.26 } else { 0.20 }));
+                if *w > 0.0 {
+                    ui.text(words, rect(r.right() - 5.0, r.y, *w - 3.0, r.h), 12.5, 600, if c.dark { col.mix(c.text, 0.25) } else { col.mix(c.text, 0.45) });
+                }
+            }
+            let said = says.as_ref().map_or(String::new(), |s| format!(", {}", s.1));
+            let s = ui.spot(place, &format!("{name}{open}{said}"), super::curve(st, 11.0), Act::App(t.id.clone()));
             s.alt = Act::Open(What::Menu(Menu::App(t.id.clone())));
             s.tip = Some(name.clone());
             s.drag = Some(t.id.clone());
@@ -546,7 +584,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 None => Drawn::Letter(name),
             };
             ui.out.sprites.push(Sprite { key: t.id.clone(), r: icon, draw, magnify: true });
-            if !t.windows.is_empty() {
+            if !t.windows.is_empty() && says.is_none() {
                 let w = if on {
                     16.0
                 } else if t.windows.len() > 1 {
@@ -554,13 +592,7 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                 } else {
                     4.0
                 };
-                let col = if alert {
-                    c.warn
-                } else if on {
-                    c.accent
-                } else {
-                    c.faint
-                };
+                let col = if on { c.accent } else { c.faint };
                 ui.out.sprites.push(Sprite { key: format!("dot:{}", t.id), r: rect(r.cx() - w / 2.0, r.bottom() - 6.0, w, 3.4), draw: Drawn::Dot(col), magnify: false });
             }
         });
