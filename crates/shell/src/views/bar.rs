@@ -566,9 +566,10 @@ fn apps(f: &mut Flow, st: &State, ctx: Ctx) {
                     Why::Done => c.good,
                     Why::News => c.accent,
                 };
-                ui.p.fill(place, super::curve(st, 11.0), col.alpha(if c.dark { 0.26 } else { 0.20 }));
+                // Round also in a bar of one piece: this is a mark on it and no part of it.
+                ui.p.fill(place, 9.0, col.alpha(if c.dark { 0.42 } else { 0.34 }));
                 if *w > 0.0 {
-                    ui.text(words, rect(r.right() - 5.0, r.y, *w - 3.0, r.h), 12.5, 600, if c.dark { col.mix(c.text, 0.25) } else { col.mix(c.text, 0.45) });
+                    ui.text(words, rect(r.right() - 5.0, r.y, *w - 3.0, r.h), 12.5, 600, if c.dark { col.mix(c.text, 0.55) } else { col.mix(c.text, 0.6) });
                 }
             }
             let said = says.as_ref().map_or(String::new(), |s| format!(", {}", s.1));
