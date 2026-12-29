@@ -708,14 +708,14 @@ impl State {
     }
     /// What it wants, and that in words.
     pub fn call(&self, t: &Task) -> Option<(Call, String)> {
-        let name = self.app_name(&t.id);
+        let chat = calls::chat(&t.id, &self.app_name(&t.id));
         let c = match self.calls.get(&t.id) {
             Some(c) => *c,
             None if self.waits(t) => Call { why: Why::Waits, count: 1 },
-            None if t.windows.iter().any(|w| self.attention.contains(w)) => Call { why: Why::Flash, count: 1 },
+            None if t.windows.iter().any(|w| self.attention.contains(w)) => Call { why: if chat { Why::News } else { Why::Flash }, count: 1 },
             None => return None,
         };
-        Some((c, c.words(calls::chat(&t.id, &name))))
+        Some((c, c.words()))
     }
     fn waits(&self, t: &Task) -> bool {
         !t.windows.is_empty() && self.t3().is_some_and(|a| a.id == t.id) && self.agents.iter().flatten().any(|a| a.phase.waits())
@@ -770,6 +770,16 @@ mod tests {
         // With a single bar nothing may go missing.
         st.cfg.bar.all_screens = false;
         assert_eq!(shown(&st, 1), "pin0 a2 b1");
+    }
+    #[test]
+    fn a_flash_of_a_chat_is_a_message() {
+        let mut st = State::new(Config::default(), os::util::SystemLook { dark: true, transparency: true, animations: true, h24: true, language: "en", accent: None });
+        let task = |id: &str, w| Task { id: id.into(), windows: vec![w], pinned: true };
+        let (zalo, notes) = (task("com.vng.zalo", 1), task("Notes", 2));
+        assert_eq!(st.call(&zalo), None);
+        st.attention.extend([1, 2]);
+        assert_eq!(st.call(&zalo).map(|c| (c.0.why, c.1)), Some((Why::News, "Tin mới".into())));
+        assert_eq!(st.call(&notes).map(|c| (c.0.why, c.1)), Some((Why::Flash, "Gọi anh".into())));
     }
     #[test]
     fn a_holiday_lasts_all_day() {

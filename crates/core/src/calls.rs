@@ -53,9 +53,8 @@ impl Call {
             _ => Call { why, count: 1 },
         }
     }
-    pub fn words(&self, chat: bool) -> String {
+    pub fn words(&self) -> String {
         match (self.why, self.count) {
-            (Why::Flash, _) if chat => "Tin mới".into(),
             (Why::Flash, _) => "Gọi anh".into(),
             (Why::News, 0 | 1) => "Tin mới".into(),
             (Why::News, n @ 2..=99) => format!("{n} tin mới"),
@@ -91,10 +90,10 @@ mod tests {
     #[test]
     fn messages_add_up_and_waiting_stays() {
         let one = Call::and(None, Why::News);
-        assert_eq!(one.words(true), "Tin mới");
-        assert_eq!(Call::and(Some(one), Why::News).words(true), "2 tin mới");
+        assert_eq!(one.words(), "Tin mới");
+        assert_eq!(Call::and(Some(one), Why::News).words(), "2 tin mới");
         let waits = Call::and(Some(Call::and(None, Why::Done)), Why::Waits);
-        assert_eq!(waits.words(false), "Chờ anh");
+        assert_eq!(waits.words(), "Chờ anh");
         assert_eq!(Call::and(Some(waits), Why::Done), waits);
     }
 }
