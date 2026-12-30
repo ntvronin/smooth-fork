@@ -31,7 +31,7 @@ function Marks($i, $from, $to) {
 $bad = 0
 function Check($what, $ok) { "{0}  {1}" -f $(if ($ok) { 'OK  ' } else { 'FAIL' }), $what; if (-not $ok) { $script:bad++ } }
 $dir = "$env:LOCALAPPDATA\Smooth"; New-Item -ItemType Directory -Force $dir | Out-Null
-"[general]`nwelcomed = true`nlanguage = `"en`"`n[look]`ntheme = `"light`"`n[bar]`nedge = `"top`"`nmerged = true`nclear = 0.85`nreserve_space = true" | Set-Content "$dir\config.toml" -Encoding utf8
+"[general]`nwelcomed = true`nlanguage = `"en`"`n[look]`ntheme = `"light`"`nglass = `"wallpaper`"`n[bar]`nedge = `"top`"`nmerged = true`nclear = 0.85`nreserve_space = true" | Set-Content "$dir\config.toml" -Encoding utf8
 $shell = New-Object -ComObject Shell.Application; $shell.MinimizeAll()
 Wall 200 25; Start-Sleep 3
 Start-Process $Smooth; Start-Sleep 12
