@@ -3,7 +3,7 @@ use smooth_compose::Bitmap;
 use smooth_core::agents::{Agent, Phase};
 use smooth_core::calls::{self, Call, Why};
 use smooth_core::color::{Color, Palette};
-use smooth_core::config::{Agents, AppsOn, Config, Island};
+use smooth_core::config::{Agents, AppsOn, Config, Glass, Hide, Island};
 use smooth_core::date::{minutes, Date};
 use smooth_core::edit::TextBox;
 use smooth_core::feeds::{Town, Weather};
@@ -13,6 +13,7 @@ use smooth_core::stash::{Sort, Stash};
 use smooth_core::store::{OwnEvent, ScreenTime, Todo};
 use smooth_core::tasks::Task;
 use smooth_core::usage::Plan;
+use smooth_core::Rect;
 use smooth_platform as os;
 use smooth_platform::image::Pixels;
 use std::cell::RefCell;
@@ -443,6 +444,10 @@ pub struct State {
     pub github: Vec<(Date, u8, u32)>,
     pub update: Update,
     pub wallpaper: Option<Rc<Bitmap>>,
+    /// How bright the desktop is, for each screen.
+    pub shades: HashMap<isize, smooth_core::ink::Shade>,
+    /// The accent the settings name, if not the one of the desktop picture.
+    pub chosen: Option<Color>,
     pub wallpapers: Vec<String>,
     pub recent: Vec<(String, String)>,
     pub timer: Option<Timer>,
@@ -535,6 +540,8 @@ impl State {
             github: vec![],
             update: Update::default(),
             wallpaper: None,
+            shades: HashMap::new(),
+            chosen: None,
             wallpapers: vec![],
             recent: vec![],
             timer: None,
@@ -675,6 +682,22 @@ impl State {
         p.tint = (p.tint.0.alpha(body), p.tint.1.alpha((body * 1.06).min(1.0)));
         // First the colour goes, and only at the end the blur.
         (p, (clear * 5.0 - 4.0).clamp(0.0, 1.0))
+    }
+    /// The colours of the theme, or of the other one where that is read better.
+    pub fn pal_in(&self, ink: Option<bool>) -> Palette {
+        match ink {
+            Some(dark) if dark != self.pal.dark => Palette::new(dark, self.chosen.unwrap_or(self.accent), self.cfg.look.tint),
+            _ => self.pal,
+        }
+    }
+    /// Which colours words on the bar need at a part of a screen (in fractions of it). Only where nothing but the
+    /// desktop can be behind it.
+    pub fn ink(&self, monitor: isize, part: Rect) -> Option<bool> {
+        let bar = &self.cfg.bar;
+        if !self.look.transparency || self.cfg.look.glass == Glass::Solid || !bar.reserve_space || bar.hide != Hide::Never {
+            return None;
+        }
+        smooth_core::ink::other(&self.bar_glass().0, self.shades.get(&monitor)?.mean(part)?)
     }
     /// Everything else that could play, next to what the pill and the home panel show.
     pub fn other_players(&self) -> Vec<&os::media::Player> {

@@ -1206,7 +1206,10 @@ impl App {
                     self.agents(now);
                 }
             }
-            Msg::Wallpaper(small, accent, blurred) => {
+            Msg::Wallpaper(small, accent, blurred, shades) => {
+                let shades = shades.into_iter().collect();
+                let light = st.shades != shades;
+                st.shades = shades;
                 st.wallpaper = Some(Bitmap::new(small.w, small.h, small.bgra));
                 self.walls = blurred.into_iter().map(|(id, p)| (id, Bitmap::new(p.w, p.h, p.bgra))).collect();
                 let accent = accent.unwrap_or(smooth_core::color::rgb(0x7aa2f7));
@@ -1215,6 +1218,8 @@ impl App {
                     st.accent = accent;
                     self.look();
                     self.restyle();
+                } else if light {
+                    self.dirty = topic::ALL;
                 }
                 self.dirty |= topic::WALL;
             }
@@ -1246,6 +1251,7 @@ impl App {
             "windows" => sys.accent.map(|c| smooth_core::color::readable(smooth_core::color::rgb(c))),
             c => Color::parse(c),
         };
+        self.st.chosen = accent;
         let accent = accent.unwrap_or(self.st.accent);
         self.motion = Motion {
             style: if cfg.look.style == MotionStyle::Calm { Style::Calm } else { Style::Springy },
@@ -1275,9 +1281,9 @@ impl App {
         self.dirty = topic::ALL;
     }
     pub fn wallpaper(&self) {
-        let v = if self.wallpaper_glass() { self.screens.iter().map(|s| (s.m.id, s.m.x, s.m.y, s.m.w, s.m.h)).collect() } else { vec![] };
+        let v = self.screens.iter().map(|s| (s.m.id, s.m.x, s.m.y, s.m.w, s.m.h)).collect();
         let main = self.screens.first().map_or((0, 0), |s| (s.m.x + s.m.w / 2, s.m.y + s.m.h / 2));
-        jobs::wallpaper(&self.link, main, v);
+        jobs::wallpaper(&self.link, main, v, self.wallpaper_glass());
     }
 
     fn monitors(&self) -> Vec<util::Monitor> {

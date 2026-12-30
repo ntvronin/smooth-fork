@@ -69,6 +69,11 @@ jobs:
           path: bin
       - shell: powershell
         run: .github\tests\drag.ps1 -Smooth "$PWD\bin\smooth.exe" -Out "$PWD\shots"
+      - shell: powershell
+        if: always()
+        run: |
+          Get-Process smooth -ErrorAction SilentlyContinue | Stop-Process -Force
+          .github\tests\ink.ps1 -Smooth "$PWD\bin\smooth.exe" -Out "$PWD\shots"
       - uses: actions/upload-artifact@v4
         if: always()
         with:

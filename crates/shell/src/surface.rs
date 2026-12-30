@@ -28,6 +28,18 @@ pub struct Cx<'a> {
     pub lens: &'a Lens,
 }
 
+/// A part of a screen in fractions of it.
+pub fn share(ctx: &Ctx, r: Rect) -> Rect {
+    rect(r.x / ctx.w, r.y / ctx.h, r.w / ctx.w, r.h / ctx.h)
+}
+impl Cx<'_> {
+    /// The colours words need on `w` at `r`: only the bar shows the desktop.
+    fn ink(&self, w: &What, r: Rect) -> Option<bool> {
+        let bar = matches!(w, What::Island(_)) && self.st.cfg.bar.floats();
+        bar.then(|| self.st.ink(self.ctx.monitor, share(&self.ctx, r))).flatten()
+    }
+}
+
 const TILE: f32 = 480.0;
 /// Where strip `i` begins and how high it is. It ends on a whole pixel, or two strips would share one,
 /// and what is translucent would show a line there.
@@ -242,6 +254,8 @@ pub struct Page {
     above: ContainerVisual,
     chrome: Layer,
     size: Rect,
+    /// Colours other than those of the theme.
+    ink: Option<bool>,
     body: Option<Body>,
     hover: Option<Frame>,
     ring: Option<Frame>,
@@ -271,6 +285,7 @@ impl Page {
             above,
             chrome,
             size: Rect::default(),
+            ink: None,
             body: None,
             hover: None,
             ring: None,
@@ -314,9 +329,16 @@ impl Page {
                 self.drop_part(&f.visual);
             }
         }
+        let ink = cx.ink(w, at);
+        if self.ink != ink {
+            self.ink = ink;
+            for f in [self.hover.take(), self.ring.take(), self.focus.take()].into_iter().flatten() {
+                self.drop_part(&f.visual);
+            }
+        }
         let mut out = Out::default();
         self.chrome.paint(at.w, at.h, k, |p| {
-            let mut ui = Ui::new(p, cx.st, cx.ctx);
+            let mut ui = Ui::new(p, cx.st, Ctx { ink, ..cx.ctx });
             views::draw(&mut ui, w);
             out = ui.out;
         })?;
@@ -364,7 +386,7 @@ impl Page {
     }
 
     fn parts(&mut self, cx: &Cx) -> Result<()> {
-        let (k, pal, kids) = (cx.scale, &cx.st.pal, self.root.Children()?);
+        let (k, pal, kids) = (cx.scale, cx.st.pal_in(self.ink), self.root.Children()?);
         let area = (self.size.w, self.size.h);
         match self.out.ring {
             Some((r, q)) => {
@@ -446,6 +468,7 @@ impl Page {
     /// Match the sprites on screen with the ones the view declared: move, change, add, remove.
     fn sprites(&mut self, cx: &Cx) -> Result<()> {
         let k = cx.scale;
+        let pal = cx.st.pal_in(self.ink);
         let kids = self.above.Children()?;
         let list = std::mem::take(&mut self.out.sprites);
         let first = self.sprites.is_empty();
@@ -483,7 +506,7 @@ impl Page {
                         let more = if s.magnify { 2.0 } else { 1.0 };
                         l.paint(s.r.w, s.r.h, k * more, |p| {
                             let a = p.area();
-                            draw_sprite(p, &cx.st.pal, &s.draw, a)
+                            draw_sprite(p, &pal, &s.draw, a)
                         })?;
                         l.stretch()?;
                         l.visual.SetSize(Vector2 { X: r.w, Y: r.h })?;
@@ -596,7 +619,7 @@ impl Page {
         }
         let time = cx.motion.bloom();
         let Some(((x, y), (r, q))) = at.zip(self.spot(p).and_then(|s| Some((s.r, s.glow?)))).filter(|_| !time.is_zero()) else { return Ok(()) };
-        let c = cx.st.pal.glow;
+        let c = cx.st.pal_in(self.ink).glow;
         let light = c.alpha((c.a * 3.2).min(0.5));
         // Above what is painted, below what moves.
         let (host, above, x, y): (_, Visual, _, _) = match (p, &self.body) {
@@ -681,7 +704,7 @@ impl Page {
         match glow {
             Some((Place::Chrome(_), r, q)) => {
                 if self.hover.is_none() {
-                    let f = Frame::new(cx.gfx, (self.size.w, self.size.h), 0.0, cx.st.pal.glow)?;
+                    let f = Frame::new(cx.gfx, (self.size.w, self.size.h), 0.0, cx.st.pal_in(self.ink).glow)?;
                     self.root.Children()?.InsertAbove(&f.visual, &self.chrome.visual)?;
                     self.hover = Some(f);
                 }
@@ -718,7 +741,7 @@ impl Page {
         }
         let Some((p, r, q)) = p.and_then(|p| self.spot(p).map(|s| (p, s.r, s.glow.unwrap_or(10.0)))) else { return Ok(()) };
         let k = cx.scale;
-        let make = |w: f32, h: f32| Frame::new(cx.gfx, (w, h), (2.0 * k).round(), cx.st.pal.text);
+        let make = |w: f32, h: f32| Frame::new(cx.gfx, (w, h), (2.0 * k).round(), cx.st.pal_in(self.ink).text);
         match p {
             Place::Chrome(_) => {
                 if self.focus.is_none() {
@@ -863,7 +886,7 @@ impl Surface {
             let was = std::mem::replace(&mut self.page, next);
             was.leave(out)?;
             self.old.push((was, Instant::now() + out));
-        } else if sized || other || dirty & views::topics(what) != 0 {
+        } else if sized || other || self.page.ink != cx.ink(what, r) || dirty & views::topics(what) != 0 {
             self.page.paint(cx, &self.glass, what, r, false)?;
         }
         self.rect = r;

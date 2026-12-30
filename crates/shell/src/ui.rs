@@ -190,6 +190,8 @@ pub struct Ctx {
     pub h: f32,
     /// Where the bar is on it.
     pub place: smooth_core::config::Spot,
+    /// Words in dark or light colours whatever the theme says: the desktop shows through there.
+    pub ink: Option<bool>,
 }
 
 #[derive(Clone, Copy, PartialEq)]
@@ -201,7 +203,7 @@ pub enum Kind {
 
 impl<'a, 'p> Ui<'a, 'p> {
     pub fn new(p: &'a mut Painter<'p>, st: &'a State, ctx: Ctx) -> Self {
-        Ui { p, st, c: st.pal, out: Out::default(), ctx }
+        Ui { p, st, c: st.pal_in(ctx.ink), out: Out::default(), ctx }
     }
     pub fn style(size: f32, weight: u16, color: Color, align: Align) -> TextStyle {
         TextStyle { size, weight, align, color, wrap: false }

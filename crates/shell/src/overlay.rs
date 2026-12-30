@@ -2,7 +2,7 @@
 use crate::clips::Flight;
 use crate::layout;
 use crate::state::*;
-use crate::surface::{px, Cx, Place, Surface};
+use crate::surface::{px, share, Cx, Place, Surface};
 use crate::ui::{Ctx, Spot};
 use crate::views;
 use crate::win;
@@ -154,6 +154,8 @@ pub struct Overlay {
     dock: Option<(Glass, Carrier, Rect)>,
     /// What keeps the islands on it apart.
     lines: Vec<Frame>,
+    /// What [`Ctx::ink`] each of them has.
+    line_inks: Vec<Option<bool>>,
     /// What takes each of them over the edge and back.
     carriers: Vec<(Island, Carrier)>,
     pop: Option<Surface>,
@@ -203,7 +205,7 @@ impl Overlay {
         root.Children()?.InsertAtTop(&bars)?;
         root.Children()?.InsertAtTop(&panels)?;
         let o = Overlay {
-            ctx: Ctx { apps: 0, monitor: m.id, w: m.w as f32 / scale, h: m.h as f32 / scale, place: st.cfg.bar.spot(&m.name) },
+            ctx: Ctx { apps: 0, monitor: m.id, w: m.w as f32 / scale, h: m.h as f32 / scale, place: st.cfg.bar.spot(&m.name), ink: None },
             m: m.clone(),
             scale,
             show,
@@ -225,6 +227,7 @@ impl Overlay {
             bar: vec![],
             dock: None,
             lines: vec![],
+            line_inks: vec![],
             carriers: vec![],
             pop: None,
             sheet: None,
@@ -284,8 +287,8 @@ impl Overlay {
         }
         self.tint_bar(st)?;
         if self.dock.is_some() {
-            for f in &self.lines {
-                f.color(&self.gfx, st.pal.text.alpha(0.28))?;
+            for (f, ink) in self.lines.iter().zip(&self.line_inks) {
+                f.color(&self.gfx, st.pal_in(*ink).text.alpha(0.28))?;
             }
         }
         self.target = None;
@@ -533,6 +536,14 @@ impl Overlay {
             let f = Frame::new(&self.gfx, (self.m.w as f32, self.m.h as f32), 0.0, st.pal.text.alpha(0.28))?;
             g.above.Children()?.InsertAtTop(&f.visual)?;
             self.lines.push(f);
+            self.line_inks.push(None);
+        }
+        for ((f, was), r) in self.lines.iter().zip(&mut self.line_inks).zip(at) {
+            let ink = st.ink(self.m.id, share(&self.ctx, *r));
+            if *was != ink {
+                *was = ink;
+                f.color(&self.gfx, st.pal_in(ink).text.alpha(0.28))?;
+            }
         }
         for (n, f) in self.lines.iter().enumerate() {
             match at.get(n) {

@@ -66,7 +66,7 @@ pub enum Msg {
     /// The threads of T3 Code, if they could be read.
     Agents(Option<Vec<Agent>>),
     /// A small picture of the desktop, its colour, and blurred ones for glass, by screen.
-    Wallpaper(Pixels, Option<Color>, Vec<(isize, Pixels)>),
+    Wallpaper(Pixels, Option<Color>, Vec<(isize, Pixels)>, Vec<(isize, smooth_core::ink::Shade)>),
     Tpt(crate::tpt::Answer),
     Wallpapers(Vec<String>),
     ChosenIcon(String, String),
@@ -513,21 +513,29 @@ fn codex(root: PathBuf, since: Option<i64>) -> Option<Plan> {
     })
 }
 
-/// `screens`: the ones that need a blurred picture, as id, x, y, width, height.
-pub fn wallpaper(link: &Link, main: (i32, i32), screens: Vec<(isize, i32, i32, i32, i32)>) {
+/// `screens`: all of them, as id, x, y, width, height; `blur`: whether they need a blurred picture.
+pub fn wallpaper(link: &Link, main: (i32, i32), screens: Vec<(isize, i32, i32, i32, i32)>, blur: bool) {
     let link = link.clone();
     thread("wallpaper", move || {
         let small = os::wallpaper::pixels(&os::wallpaper::current(main.0, main.1), 320, 180);
         let accent = smooth_core::color::accent(&small.rgba());
+        let shades = screens
+            .iter()
+            .map(|&(id, x, y, w, h)| {
+                let p = os::wallpaper::pixels(&os::wallpaper::current(x + w / 2, y + h / 2), 240, (240 * h / w.max(1)).max(1) as u32);
+                (id, smooth_core::ink::Shade { w: p.w, h: p.h, bgra: p.bgra })
+            })
+            .collect();
         let blurred = screens
             .into_iter()
+            .filter(|_| blur)
             .map(|(id, x, y, w, h)| {
                 let mut p = os::wallpaper::pixels(&os::wallpaper::current(x + w / 2, y + h / 2), (w / 8).max(1) as u32, (h / 8).max(1) as u32);
                 p.blur(9);
                 (id, p)
             })
             .collect();
-        link.send(Msg::Wallpaper(small, accent, blurred));
+        link.send(Msg::Wallpaper(small, accent, blurred, shades));
     });
 }
 
