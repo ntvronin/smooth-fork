@@ -184,7 +184,7 @@ fn cars(p: &mut Pen, st: &State) {
                 let r = rect(r.x, r.y, r.w, 36.0);
                 let on = t.vehicle.as_ref() == Some(&v.id);
                 ui.p.fill(r, 11.0, if on { c.accent } else { c.track });
-                let (main, more) = if on { (c.on_accent, c.on_accent) } else { (c.text, if v.busy { c.warn } else { c.dim }) };
+                let (main, more) = if on { (c.on_accent, c.on_accent) } else { (c.text, if v.busy || !v.note.is_empty() { c.warn } else { c.dim }) };
                 let note = match (v.note.as_str(), v.busy) {
                     ("", true) => "Trùng giờ",
                     ("", false) => "Rảnh",

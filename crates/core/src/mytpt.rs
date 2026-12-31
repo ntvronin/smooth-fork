@@ -153,12 +153,34 @@ impl Today {
     }
 }
 
+/// The server names a vehicle by its plate, and says apart from `busy` that it is in the workshop.
 pub fn vehicles(s: &str) -> Result<Vec<Vehicle>, String> {
+    #[derive(Default, Deserialize)]
+    #[serde(default)]
+    struct Car {
+        #[serde(flatten)]
+        car: Vehicle,
+        #[serde(deserialize_with = "nil")]
+        plate: String,
+        #[serde(rename = "type", deserialize_with = "nil")]
+        kind: String,
+        #[serde(deserialize_with = "nil")]
+        status: String,
+    }
     #[derive(Deserialize)]
     struct Answer {
-        vehicles: Vec<Vehicle>,
+        vehicles: Vec<Car>,
     }
-    serde_json::from_str::<Answer>(s).map(|a| a.vehicles).map_err(|e| e.to_string())
+    let named = |c: Car| {
+        let mut v = c.car;
+        let names = [std::mem::take(&mut v.name), c.plate, c.kind];
+        v.name = names.into_iter().find(|n| !n.trim().is_empty()).unwrap_or_else(|| "Xe chưa có biển số".into());
+        if v.note.is_empty() && !v.busy && c.status == "dang_bao_duong" {
+            v.note = "Bảo dưỡng".into();
+        }
+        v
+    };
+    serde_json::from_str::<Answer>(s).map(|a| a.vehicles.into_iter().map(named).collect()).map_err(|e| e.to_string())
 }
 /// What the server says went wrong.
 pub fn trouble(s: &str) -> Option<String> {
@@ -354,6 +376,20 @@ mod tests {
         assert_eq!(trouble(r#"{"error":"Đã có người xử lý"}"#).as_deref(), Some("Đã có người xử lý"));
         assert_eq!((trouble("x"), trouble("{}")), (None, None));
         assert_eq!(vehicles(r#"{"vehicles":[{"id":"1","name":"X","busy":true,"note":null}]}"#).unwrap().len(), 1);
+    }
+    #[test]
+    fn a_vehicle_always_has_a_name() {
+        // As the function `taskbar-agenda` of My TPT answers.
+        let all = vehicles(
+            r#"{"start_at":"a","end_at":"b","current_vehicle_id":null,"vehicles":[
+            {"id":"1","plate":"00A-000.01","type":"Ô tô","seats":5,"status":"san_sang","busy":true,"conflicts":[{"type":"vehicle","person":"A"}]},
+            {"id":"2","plate":"00A-000.02","type":null,"seats":null,"status":"dang_bao_duong","busy":false,"conflicts":[]},
+            {"id":"3","plate":"","type":"Ô tô","status":"san_sang","busy":false},{"id":"4","name":"X","plate":"Y"},{"id":"5"}]}"#,
+        )
+        .unwrap();
+        let seen: Vec<_> = all.iter().map(|v| (v.id.as_str(), v.name.as_str(), v.busy, v.note.as_str())).collect();
+        let want = [("1", "00A-000.01", true, ""), ("2", "00A-000.02", false, "Bảo dưỡng"), ("3", "Ô tô", false, ""), ("4", "X", false, ""), ("5", "Xe chưa có biển số", false, "")];
+        assert_eq!(seen, want);
     }
     #[test]
     fn the_sample_is_a_day_like_any_other() {
